@@ -7,6 +7,9 @@ final class RepositoryNativeWindow: NSWindow {
     let permitsPresentation: Bool
     weak var repositoryWindows: NativeRepositoryWindows?
     weak var pickerSearchField: RepositoryPickerSearchControl?
+    private weak var nativeCloseTarget: AnyObject?
+    private var nativeCloseAction: Selector?
+    private var performingTabClose = false
     private var repositoryDropEnabled = false
     private(set) var usesNativeTransparentTitlebarDoubleClick = false
     private var pendingFallbackTitlebarDoubleClick: (location: NSPoint, windowOrigin: NSPoint)?
@@ -24,6 +27,12 @@ final class RepositoryNativeWindow: NSWindow {
         titleVisibility = .hidden
         contentMinSize = NSSize(width: 1080, height: 680)
         configureTransparentTitlebarDoubleClick()
+        if let button = standardWindowButton(.closeButton) {
+            nativeCloseTarget = button.target
+            nativeCloseAction = button.action
+            button.target = self
+            button.action = #selector(closeRepositoryWindow(_:))
+        }
     }
     override var canBecomeKey: Bool { permitsPresentation && super.canBecomeKey }
     override var canBecomeMain: Bool { permitsPresentation && super.canBecomeMain }
@@ -35,6 +44,19 @@ final class RepositoryNativeWindow: NSWindow {
     override func orderFrontRegardless() { if permitsPresentation { super.orderFrontRegardless() } }
     override func makeKeyAndOrderFront(_ sender: Any?) { if permitsPresentation { super.makeKeyAndOrderFront(sender) } }
     override func newWindowForTab(_ sender: Any?) { repositoryWindows?.newTab(from: tabID) }
+    override func performClose(_ sender: Any?) {
+        // AppKit also clicks the red button when the Close Tab command calls performClose.
+        performingTabClose = true
+        defer { performingTabClose = false }
+        super.performClose(sender)
+    }
+    @objc private func closeRepositoryWindow(_ sender: NSButton) {
+        if performingTabClose {
+            if let nativeCloseAction { NSApp.sendAction(nativeCloseAction, to: nativeCloseTarget, from: sender) }
+        } else {
+            repositoryWindows?.closeWindowGroup(self)
+        }
+    }
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, pickerSearchField?.beginSearching(with: event) == true { return }
         if !usesNativeTransparentTitlebarDoubleClick, titlebarAppearsTransparent, handleFallbackTitlebarDoubleClick(event) {

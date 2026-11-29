@@ -33,6 +33,51 @@ import Testing
     #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
 }
 
+@Test @MainActor func redCloseButtonPreservesTabGroupAcrossReopenAndRelaunch() async throws {
+    let f = try await NativeTabFixture.make(); defer { f.clean() }
+    let workspace = f.workspace
+    let first = workspace.activeTab
+    let second = workspace.newTab()
+    let third = workspace.newTab()
+    workspace.select(second.id)
+    let group = try #require(f.windows.sessionWindows().first)
+    func clickClose() throws {
+        let window = try #require(f.windows.window(for: second.id))
+        let button = try #require(window.standardWindowButton(.closeButton))
+        button.performClick(nil)
+    }
+    first.store.isBusy = true
+    try clickClose()
+    #expect(f.windows.controllers.count == 3 && workspace.error != nil)
+    first.store.isBusy = false
+    for _ in 0..<2 {
+        try clickClose()
+        f.windows.workspaceChanged()
+        #expect(f.windows.controllers.isEmpty)
+        #expect(workspace.session.saved?.windows.first?.tabs == group.tabs)
+        #expect(workspace.session.saved?.selected == second.id)
+        f.windows.reopen()
+        #expect(f.windows.sessionWindows().first?.tabs == group.tabs)
+        #expect(f.windows.sessionWindows().first?.selected == second.id)
+    }
+    let thirdWindow = try #require(f.windows.window(for: third.id))
+    thirdWindow.performClose(nil)
+    #expect(workspace.tabs.map(\.id) == [first.id, second.id])
+    try clickClose()
+    #expect(workspace.shutdown())
+    let relaunched = RepositoryWorkspace(library: workspace.library, draftsFile: workspace.drafts.file)
+    let windows = NativeRepositoryWindows(workspace: relaunched, permitsPresentation: false)
+    defer { windows.stop(); relaunched.shutdown() }
+    windows.holdPresentation()
+    windows.start()
+    await relaunched.restoreSavedSession()
+    windows.releasePresentation()
+    #expect(relaunched.tabs.map(\.id) == [first.id, second.id])
+    #expect(relaunched.selectedID == second.id)
+    #expect(windows.sessionWindows().first?.tabs == group.tabs.filter { $0 != third.id })
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}
+
 @Test @MainActor func terminationWindowTeardownKeepsSavedTabsAndNavigation() async throws {
     let f = try await NativeTabFixture.make(); defer { f.clean() }
     let workspace = f.workspace

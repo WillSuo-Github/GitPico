@@ -8,7 +8,7 @@ import SwiftUI
     private var observers: [ObjectIdentifier: NSKeyValueObservation] = [:]
     private var membershipObservers: [ObjectIdentifier: NSKeyValueObservation] = [:]
     private var nativeClosing: Set<UUID> = []
-    private var closedWindow: (tabID: UUID, frame: NSRect)?
+    private var closedGroups: [WorkspaceWindowGroup] = []
     private var synchronizing = false
     private var needsSynchronization = false
     private var stopping = false
@@ -39,7 +39,13 @@ import SwiftUI
         for window in windows { window.delegate = nil; window.close() }
     }
     func window(for id: UUID) -> RepositoryNativeWindow? { controllers[id]?.window as? RepositoryNativeWindow }
-    func prepareNewTab(from id: UUID) { preparedAnchorID = id }
+    func prepareNewTab(from id: UUID) {
+        if let group = closedGroups.first(where: { $0.tabs.contains(id) }),
+           group.tabs.count > 1 || workspace.tabs.first(where: { $0.id == id })?.root != nil {
+            reopenIfClosed()
+        }
+        preparedAnchorID = id
+    }
     func newTab(from id: UUID) {
         workspace.newTab(from: id)
     }
@@ -76,19 +82,22 @@ import SwiftUI
         window(for: workspace.selectedID)?.performClose(nil)
     }
     func reopenIfClosed() {
-        guard !presentationHeld, let closed = closedWindow else { return }
-        closedWindow = nil
-        if let tab = workspace.tabs.first(where: { $0.id == closed.tabID }), window(for: tab.id) == nil {
+        guard !presentationHeld, closedGroups.contains(where: { $0.tabs.contains(workspace.selectedID) }) else { return }
+        let groups = closedGroups
+        closedGroups.removeAll()
+        holdPresentation()
+        for tab in workspace.tabs where groups.contains(where: { $0.tabs.contains(tab.id) }) {
             if !tab.showsRepositoryPicker, tab.store.isHistoryDestination, let hash = tab.store.selectedCommit?.hash {
                 tab.store.historyReveal = HistoryReveal(hash: hash, atTop: false)
             }
-            _ = makeWindow(tab, savedFrame: closed.frame)
         }
         workspaceChanged()
+        restoreWindows(groups)
+        releasePresentation()
     }
     func reopen() {
         guard !presentationHeld else { return }
-        if closedWindow != nil { reopenIfClosed(); return }
+        if !closedGroups.isEmpty { reopenIfClosed(); return }
         workspaceChanged()
     }
     func workspaceChanged() {
@@ -102,15 +111,23 @@ import SwiftUI
         } while needsSynchronization
     }
     private func reconcile() {
-        if workspace.tabs.count > 1, let closed = closedWindow {
-            closedWindow = nil
-            if let tab = workspace.tabs.first(where: { $0.id == closed.tabID }) {
-                if tab.root == nil, !tab.isBusy { _ = workspace.close(tab.id) }
-                else if window(for: tab.id) == nil { _ = makeWindow(tab, savedFrame: closed.frame) }
-            }
+        // A new tab replaces a lone, closed repository chooser.
+        if controllers.isEmpty, workspace.tabs.count == 2, closedGroups.count == 1,
+           let group = closedGroups.first, group.tabs.count == 1,
+           let tab = workspace.tabs.first(where: { group.tabs.contains($0.id) }),
+           tab.id != workspace.selectedID, tab.root == nil, !tab.isBusy {
+            closedGroups.removeAll()
+            _ = workspace.close(tab.id)
         }
         let ids = Set(workspace.tabs.map(\.id))
-        if let closedWindow, !ids.contains(closedWindow.tabID) { self.closedWindow = nil }
+        closedGroups = closedGroups.compactMap { group in
+            var group = group
+            group.tabs.removeAll { !ids.contains($0) }
+            guard let first = group.tabs.first else { return nil }
+            if !group.tabs.contains(group.selected) { group.selected = first }
+            return group
+        }
+        let hiddenIDs = Set(closedGroups.flatMap(\.tabs))
         for id in Array(controllers.keys) where !ids.contains(id) && !nativeClosing.contains(id) {
             let controller = controllers.removeValue(forKey: id)
             controller?.window?.delegate = nil
@@ -121,19 +138,19 @@ import SwiftUI
         if anchor == nil || nativeClosing.contains(anchor!.tabID) {
             anchor = controllers.keys.filter { !nativeClosing.contains($0) }.compactMap { window(for: $0) }.first
         }
-        for tab in workspace.tabs where controllers[tab.id] == nil && closedWindow?.tabID != tab.id {
+        for tab in workspace.tabs where controllers[tab.id] == nil && !hiddenIDs.contains(tab.id) {
             let window = makeWindow(tab)
             if let anchor, anchor !== window { anchor.addTabbedWindow(window, ordered: .above) }
             else { anchor = window }
         }
         observeGroups()
-        if let window = window(for: workspace.selectedID), !nativeClosing.contains(window.tabID), closedWindow?.tabID != window.tabID {
+        if let window = window(for: workspace.selectedID), !nativeClosing.contains(window.tabID) {
             lastSelectedID = window.tabID
             if window.tabGroup?.selectedWindow !== window { selectInGroup(window) }
             if permitsPresentation, !presentationHeld, !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
         }
     }
-    private func makeWindow(_ tab: RepositoryTab, savedFrame: NSRect? = nil) -> RepositoryNativeWindow {
+    private func makeWindow(_ tab: RepositoryTab) -> RepositoryNativeWindow {
         let window = RepositoryNativeWindow(tabID: tab.id, permitsPresentation: permitsPresentation)
         window.repositoryWindows = self
         let content = RepositoryWorkspaceView(workspace: workspace, tab: tab, presentsAlerts: permitsPresentation) { [weak self] in
@@ -142,8 +159,7 @@ import SwiftUI
         window.contentViewController = NSHostingController(rootView: content.environment(\.layoutDirection, AppLocalization.layoutDirection))
         window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 1420, height: 900)), display: false)
         if permitsPresentation {
-            if let savedFrame { window.setFrame(visibleFrame(savedFrame), display: false) }
-            else if let source = lastSelectedID.flatMap({ self.window(for: $0) }) { window.setFrame(source.frame, display: false) }
+            if let source = lastSelectedID.flatMap({ self.window(for: $0) }) { window.setFrame(source.frame, display: false) }
             else {
                 if !window.setFrameUsingName("GitPico.RepositoryWindow") { window.center() }
                 _ = window.setFrameAutosaveName("GitPico.RepositoryWindow")
@@ -271,19 +287,40 @@ import SwiftUI
         return true
     }
     func sessionWindows() -> [WorkspaceWindowGroup] {
-        if let closed = closedWindow {
-            let frame = closed.frame
-            return [WorkspaceWindowGroup(tabs: [closed.tabID], selected: closed.tabID, x: frame.origin.x, y: frame.origin.y, width: frame.width, height: frame.height)]
-        }
-        var seen: Set<UUID> = []
-        return workspace.tabs.compactMap { tab in
+        var seen = Set(closedGroups.flatMap(\.tabs))
+        return closedGroups + workspace.tabs.compactMap { tab in
             guard !seen.contains(tab.id), let window = window(for: tab.id) else { return nil }
-            let members = window.tabGroup?.windows.compactMap { ($0 as? RepositoryNativeWindow)?.tabID } ?? [tab.id]
-            seen.formUnion(members)
-            let selected = (window.tabGroup?.selectedWindow as? RepositoryNativeWindow)?.tabID ?? tab.id
-            let frame = window.frame
-            return WorkspaceWindowGroup(tabs: members, selected: selected, x: frame.origin.x, y: frame.origin.y, width: frame.width, height: frame.height)
+            let group = windowGroup(for: window)
+            seen.formUnion(group.tabs)
+            return group
         }
+    }
+    private func windowGroup(for window: RepositoryNativeWindow) -> WorkspaceWindowGroup {
+        let members = window.tabGroup?.windows.compactMap { ($0 as? RepositoryNativeWindow)?.tabID } ?? [window.tabID]
+        let selected = (window.tabGroup?.selectedWindow as? RepositoryNativeWindow)?.tabID ?? window.tabID
+        let frame = window.frame
+        return WorkspaceWindowGroup(tabs: members, selected: selected, x: frame.origin.x, y: frame.origin.y, width: frame.width, height: frame.height)
+    }
+    func closeWindowGroup(_ window: RepositoryNativeWindow) {
+        let group = windowGroup(for: window)
+        let members = Set(group.tabs)
+        guard workspace.tabs.filter({ members.contains($0.id) }).allSatisfy(workspace.prepareToClose) else { return }
+        workspace.saveSession()
+        if let warning = workspace.sessionSaveWarning {
+            workspace.error = warning
+            return
+        }
+        closedGroups.append(group)
+        synchronizing = true
+        let windows = group.tabs.compactMap { controllers.removeValue(forKey: $0)?.window }
+        for window in windows { window.delegate = nil; window.close() }
+        synchronizing = false
+        if let remaining = (NSApp.keyWindow as? RepositoryNativeWindow)?.tabID, controllers[remaining] != nil {
+            workspace.select(remaining)
+        } else if let remaining = workspace.tabs.first(where: { controllers[$0.id] != nil })?.id {
+            workspace.select(remaining)
+        }
+        workspace.saveSession()
     }
     private func visibleFrame(_ frame: NSRect) -> NSRect {
         guard !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }), let screen = NSScreen.main else { return frame }
@@ -318,7 +355,7 @@ import SwiftUI
         if workspace.tabs.count == 1 {
             guard workspace.prepareToClose(tab) else { return false }
             // Preserve the last tab's live navigation without showing a replacement chooser.
-            closedWindow = (tab.id, window.frame)
+            closedGroups = sessionWindows()
             workspace.saveSession()
             return true
         }
@@ -331,8 +368,8 @@ import SwiftUI
         controllers.removeValue(forKey: window.tabID)
         guard !stopping, !workspace.isShuttingDown else { return }
         if workspace.tabs.count == 1, workspace.selectedID == window.tabID {
-            if closedWindow == nil {
-                closedWindow = (window.tabID, window.frame)
+            if closedGroups.isEmpty {
+                closedGroups = [windowGroup(for: window)]
                 workspace.saveSession()
             }
             return
