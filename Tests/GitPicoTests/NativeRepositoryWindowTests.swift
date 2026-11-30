@@ -9,21 +9,30 @@ import Testing
     let defaults = UserDefaults.standard
     let toolbarKey = "NSToolbar Configuration \(RepositoryToolbar.customizationIdentifier)"
     let originalConfiguration = defaults.object(forKey: toolbarKey)
+    defer { defaults.set(originalConfiguration, forKey: toolbarKey) }
     let savedItems = [
         "NSToolbarFlexibleSpaceItem", "repository.menu", "repository.centerSpacing", "NSToolbarFlexibleSpaceItem",
         "repository.back", "repository.forward", "repository.undo", "repository.redo", "repository.fetch",
         "repository.pull", "repository.push", "repository.stash", "repository.terminal", "repository.openExternal", "repository.search"
     ]
-    let defaultItems = Array(savedItems.prefix(2)) + [
+    let originalDefaultItems = Array(savedItems.prefix(2)) + [
         "com.apple.SwiftUI.navigationSplitView.toggleSidebar", "com.apple.SwiftUI.splitViewSeparator-0"
     ] + Array(savedItems.dropFirst(2))
-    defaults.set([
-        "TB Is Shown": true, "TB Display Mode": NSToolbar.DisplayMode.iconOnly.rawValue,
-        "TB Icon Size Mode": 1, "TB Size Mode": 1,
-        "TB Item Identifiers": savedItems, "TB Default Item Identifiers": defaultItems
-    ], forKey: toolbarKey)
-    defer { defaults.set(originalConfiguration, forKey: toolbarKey) }
+    let revisedDefaultItems = Array(savedItems.prefix(2)) + ["repository.toggleSidebar"] + Array(savedItems.dropFirst(2))
+    for (name, items, defaultItems) in [
+        ("original", savedItems, originalDefaultItems),
+        ("revised", revisedDefaultItems.filter { $0 != "repository.terminal" }, revisedDefaultItems)
+    ] {
+        defaults.set([
+            "TB Is Shown": true, "TB Display Mode": NSToolbar.DisplayMode.iconOnly.rawValue,
+            "TB Icon Size Mode": 1, "TB Size Mode": 1,
+            "TB Item Identifiers": items, "TB Default Item Identifiers": defaultItems
+        ], forKey: toolbarKey)
+        try await checkRestoredRepositoryToolbars(configuration: name)
+    }
+}
 
+@MainActor private func checkRestoredRepositoryToolbars(configuration: String) async throws {
     let fixture = try await WorkingAppFixture.make()
     defer { fixture.clean() }
     let seed = RepositoryWorkspace(library: fixture.store.library)
@@ -53,19 +62,130 @@ import Testing
         let toolbar = try #require(window.toolbar)
         #expect(toolbar.identifier == RepositoryToolbar.customizationIdentifier)
         let items = toolbar.itemIdentifiers.map(\.rawValue)
-        #expect(items.filter { $0 == "repository.menu" }.count == 1)
-        #expect(items.filter { $0 == "repository.toggleSidebar" }.count == 1)
+        #expect(!items.contains("repository.menu") && !items.contains("repository.toggleSidebar"))
+        #expect(!items.contains("com.apple.SwiftUI.navigationSplitView.toggleSidebar"))
+        #expect(sidebarAccessoryViews("repository.menu", in: window).count == 1)
+        #expect(sidebarAccessoryViews("repository.toggleSidebar", in: window).count == 1)
     }
     windows.releasePresentation()
     #expect(restored.selectedID == selected)
     #expect(windows.sessionWindows().contains { $0.tabs == order && $0.selected == selected })
     let previousWindow = try #require(windows.window(for: selected))
+    if configuration == "revised" { previousWindow.appearance = NSAppearance(named: .aqua) }
+    try await checkSidebarToolbarPosition(in: previousWindow, captureName: "\(configuration)-restored")
     windows.closeWindowGroup(previousWindow)
     #expect(previousWindow.toolbar == nil && previousWindow.contentViewController == nil)
     windows.reopen()
     #expect(restored.selectedID == selected)
     #expect(windows.sessionWindows().contains { $0.tabs == order && $0.selected == selected })
+    let reopenedWindow = try #require(windows.window(for: selected))
+    try await checkSidebarToolbarPosition(in: reopenedWindow, captureName: "\(configuration)-reopened")
+    try await checkSidebarToggle(in: reopenedWindow)
+    let folder = try #require(sidebarAccessoryViews("repository.menu", in: reopenedWindow).first as? NSButton)
+    #expect(folder.accessibilityLabel() == String(localized: "Repositories"))
+    #expect(folder.isEnabled)
+    folder.performClick(nil)
+    #expect(restored.activeTab.showsRepositoryPicker)
+    #expect(restored.selectedID == selected && restored.tabs.map(\.id) == order)
+    try await checkSidebarToolbarPosition(
+        in: reopenedWindow, captureName: "\(configuration)-picker", toolbarIdentifier: RepositoryPickerToolbar.toolbarIdentifier
+    )
     #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}
+
+@MainActor private func sidebarAccessoryViews(_ identifier: String, in window: NSWindow) -> [NSView] {
+    func matchingViews(in view: NSView) -> [NSView] {
+        if view.identifier?.rawValue == identifier { return [view] }
+        return view.subviews.flatMap { matchingViews(in: $0) }
+    }
+    return window.titlebarAccessoryViewControllers.flatMap { matchingViews(in: $0.view) }
+}
+
+@MainActor private func visibleSidebarScroll(in view: NSView) -> NSScrollView? {
+    if view.isHiddenOrHasHiddenAncestor { return nil }
+    if let scroll = view as? NSScrollView, let outline = scroll.documentView as? NSOutlineView,
+       outline.effectiveStyle == .sourceList {
+        let frame = scroll.convert(scroll.bounds, to: nil)
+        return frame.minX < 1 && frame.maxX > 100 ? scroll : nil
+    }
+    return view.subviews.lazy.compactMap { visibleSidebarScroll(in: $0) }.first
+}
+
+@MainActor private func checkSidebarToggle(in window: RepositoryNativeWindow) async throws {
+    let toggle = try #require(sidebarAccessoryViews("repository.toggleSidebar", in: window).first as? NSButton)
+    let content = try #require(window.contentView)
+    #expect(toggle.accessibilityLabel()?.isEmpty == false)
+    #expect(toggle.isEnabled)
+    #expect(visibleSidebarScroll(in: content) != nil)
+    for visible in [false, true] {
+        toggle.performClick(nil)
+        for _ in 0..<60 {
+            window.contentView?.superview?.layoutSubtreeIfNeeded()
+            if (visibleSidebarScroll(in: content) != nil) == visible { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect((visibleSidebarScroll(in: content) != nil) == visible)
+        #expect(toggle.window === window && !toggle.isHiddenOrHasHiddenAncestor && !toggle.bounds.isEmpty)
+    }
+}
+
+@MainActor private func checkSidebarToolbarPosition(
+    in window: RepositoryNativeWindow, captureName: String, toolbarIdentifier: String = RepositoryToolbar.customizationIdentifier
+) async throws {
+    let frame = try #require(window.contentView?.superview)
+    let content = try #require(window.contentView)
+    func controlFrame(_ view: NSView) -> NSRect? {
+        guard view.window === window, !view.bounds.isEmpty, !view.isHiddenOrHasHiddenAncestor else { return nil }
+        return view.convert(view.bounds, to: nil)
+    }
+    func frames(_ identifier: String) -> [NSRect] {
+        sidebarAccessoryViews(identifier, in: window).compactMap(controlFrame)
+    }
+    for _ in 0..<60 {
+        frame.layoutSubtreeIfNeeded()
+        if let toolbar = window.toolbar, toolbar.identifier == toolbarIdentifier,
+           visibleSidebarScroll(in: content) != nil, frames("repository.menu").count == 1,
+           frames("repository.toggleSidebar").count == 1 { break }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    let sidebar = try #require(visibleSidebarScroll(in: content))
+    let dividerX = sidebar.convert(sidebar.bounds, to: nil).maxX
+    let toolbar = try #require(window.toolbar)
+    #expect(toolbar.identifier == toolbarIdentifier)
+    if let output = ProcessInfo.processInfo.environment["GITPICO_TOOLBAR_LAYOUT_OUTPUT"] {
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let accessoryReceipts = ["repository.menu", "repository.toggleSidebar"].map { identifier in
+            "\(identifier) \(frames(identifier).map(NSStringFromRect).joined(separator: ", "))"
+        }
+        let toolbarReceipts = toolbar.items.map { item in
+            "\(item.itemIdentifier.rawValue) \(item.label) \(item.view.flatMap(controlFrame).map(NSStringFromRect) ?? "-")"
+        }
+        let diagnostic = (["sidebar edge x=\(dividerX)", "content top y=\(window.contentLayoutRect.maxY)"] + accessoryReceipts + toolbarReceipts).joined(separator: "\n")
+        print("Toolbar \(captureName):\n\(diagnostic)")
+        try diagnostic.write(to: directory.appendingPathComponent(captureName + ".txt"), atomically: true, encoding: .utf8)
+        let bounds = frame.isFlipped
+            ? NSRect(x: 0, y: 0, width: min(frame.bounds.width, 640), height: 100)
+            : NSRect(x: 0, y: frame.bounds.height - 100, width: min(frame.bounds.width, 640), height: 100)
+        if let bitmap = frame.bitmapImageRepForCachingDisplay(in: bounds) {
+            frame.cacheDisplay(in: bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])?.write(to: directory.appendingPathComponent(captureName + ".png"))
+        }
+    }
+    let folders = frames("repository.menu")
+    let toggles = frames("repository.toggleSidebar")
+    #expect(folders.count == 1 && toggles.count == 1)
+    let folder = try #require(folders.first)
+    let toggle = try #require(toggles.first)
+    let trafficLights = try #require(window.standardWindowButton(.zoomButton))
+    #expect(folder.minX >= trafficLights.convert(trafficLights.bounds, to: nil).maxX - 1)
+    #expect(folder.maxX <= toggle.minX + 1)
+    #expect(folder.maxX < dividerX && toggle.maxX < dividerX)
+    #expect(folder.minY >= window.contentLayoutRect.maxY - 1 && toggle.minY >= window.contentLayoutRect.maxY - 1)
+    if let back = toolbar.items.first(where: { ["repository.back", "picker.back"].contains($0.itemIdentifier.rawValue) }),
+       let backFrame = back.view.flatMap(controlFrame) {
+        #expect(toggle.maxX <= backFrame.minX)
+    }
 }
 
 @Test @MainActor func nativeSessionRestoresThreeAndFourTabsInSavedVisualOrder() async throws {

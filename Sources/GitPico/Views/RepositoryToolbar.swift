@@ -9,9 +9,7 @@ struct RepositoryToolbar: CustomizableToolbarContent {
 
     @Bindable var store: RepositoryStore
     var showsWorkspaceNavigation = true
-    var columnVisibility: Binding<NavigationSplitViewVisibility>?
     var body: some CustomizableToolbarContent {
-        RepositorySidebarToolbarItems(store: store, columnVisibility: columnVisibility)
         if showsWorkspaceNavigation {
             ToolbarItem(id: "repository.back", placement: .navigation) {
                 Button(action: store.goBack) { Label("Back", systemImage: "chevron.backward") }
@@ -101,9 +99,7 @@ struct RepositoryPickerToolbar: CustomizableToolbarContent {
     static let toolbarIdentifier = "GitPico.pickerToolbar"
 
     @Bindable var store: RepositoryStore
-    var columnVisibility: Binding<NavigationSplitViewVisibility>?
     var body: some CustomizableToolbarContent {
-        RepositorySidebarToolbarItems(store: store, columnVisibility: columnVisibility)
         if store.workspace != nil {
             ToolbarItem(id: "picker.back", placement: .navigation) {
                 Button(action: store.goBack) { Label("Back", systemImage: "chevron.backward") }
@@ -117,30 +113,6 @@ struct RepositoryPickerToolbar: CustomizableToolbarContent {
                     .help(Text(verbatim: String(localized: "Forward") + " (⌘])"))
             }
             .customizationBehavior(.disabled)
-        }
-    }
-}
-
-private struct RepositorySidebarToolbarItems: CustomizableToolbarContent {
-    let store: RepositoryStore
-    let columnVisibility: Binding<NavigationSplitViewVisibility>?
-
-    var body: some CustomizableToolbarContent {
-        // A nested sidebar toolbar can publish this item after AppKit has restored it in a sibling window.
-        ToolbarItem(id: "repository.menu", placement: .navigation) {
-            RepositoryMenu(store: store)
-        }
-        .customizationBehavior(.disabled)
-
-        if let columnVisibility {
-            ToolbarItem(id: "repository.toggleSidebar", placement: .navigation) {
-                Button {
-                    let showsSidebar = columnVisibility.wrappedValue != .detailOnly
-                    withAnimation { columnVisibility.wrappedValue = showsSidebar ? .detailOnly : .all }
-                } label: {
-                    Label("Toggle Sidebar", systemImage: "sidebar.left")
-                }
-            }
         }
     }
 }

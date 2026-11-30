@@ -4,14 +4,17 @@ struct RepositoryWorkspaceView: View {
     @Bindable var workspace: RepositoryWorkspace
     @Bindable var tab: RepositoryTab
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    private let sidebarTitlebar: SidebarTitlebarAccessory?
     var presentsAlerts: Bool
     var descriptorChanged: () -> Void
     private var showsRepository: Bool { !tab.showsRepositoryPicker && tab.store.snapshot != nil }
     private var statusBarInset: CGFloat { showsRepository ? RepositoryStatusBar.height : 0 }
-    init(workspace: RepositoryWorkspace, tab: RepositoryTab? = nil, presentsAlerts: Bool = true, descriptorChanged: @escaping () -> Void = {}) {
+    init(workspace: RepositoryWorkspace, tab: RepositoryTab? = nil, presentsAlerts: Bool = true,
+         sidebarTitlebar: SidebarTitlebarAccessory? = nil, descriptorChanged: @escaping () -> Void = {}) {
         self.workspace = workspace
         self.tab = tab ?? workspace.activeTab
         self.presentsAlerts = presentsAlerts
+        self.sidebarTitlebar = sidebarTitlebar
         self.descriptorChanged = descriptorChanged
     }
     var body: some View {
@@ -19,12 +22,12 @@ struct RepositoryWorkspaceView: View {
             if showsRepository {
                 splitView
                     .toolbar(id: RepositoryToolbar.customizationIdentifier) {
-                        RepositoryToolbar(store: tab.store, columnVisibility: $columnVisibility)
+                        RepositoryToolbar(store: tab.store)
                     }
             } else {
                 splitView
                     .toolbar(id: RepositoryPickerToolbar.toolbarIdentifier) {
-                        RepositoryPickerToolbar(store: tab.store, columnVisibility: $columnVisibility)
+                        RepositoryPickerToolbar(store: tab.store)
                     }
             }
         }
@@ -34,6 +37,16 @@ struct RepositoryWorkspaceView: View {
         }
         .overlay(alignment: .bottom) {
             if showsRepository { WorkspaceStatusBar(store: tab.store, layer: .controls) }
+        }
+        .onAppear {
+            let visibility = $columnVisibility
+            sidebarTitlebar?.toggleSidebar = {
+                let showsSidebar = visibility.wrappedValue != .detailOnly
+                withAnimation { visibility.wrappedValue = showsSidebar ? .detailOnly : .all }
+            }
+        }
+        .onChange(of: columnVisibility, initial: true) { _, visibility in
+            sidebarTitlebar?.updateSidebarVisibility(visibility != .detailOnly)
         }
         .onChange(of: tab.title, initial: true) { descriptorChanged() }
         .onChange(of: tab.isBusy) { descriptorChanged() }
@@ -58,8 +71,11 @@ struct RepositoryWorkspaceView: View {
                 }
                 .safeAreaPadding(.bottom, showsRepository ? 0 : RepositoryStatusBar.height)
             }
+            .frame(minWidth: 240)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                sidebarTitlebar?.updateSidebarWidth(width)
+            }
             .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
-            // Publish fixed toolbar items at the window level so AppKit can synchronize restored tabs.
             .toolbar(removing: .sidebarToggle)
         } detail: {
             VStack(spacing: 0) {

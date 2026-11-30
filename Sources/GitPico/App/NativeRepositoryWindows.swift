@@ -44,6 +44,10 @@ import SwiftUI
         // A closed AppKit window can outlive its controller. Its hosting view and shared
         // toolbar must be detached before another window restores the toolbar configuration.
         window.contentViewController = nil
+        for index in window.titlebarAccessoryViewControllers.indices.reversed()
+            where window.titlebarAccessoryViewControllers[index] is SidebarTitlebarAccessory {
+            window.removeTitlebarAccessoryViewController(at: index)
+        }
         if let toolbar = window.toolbar { configuredToolbars.remove(ObjectIdentifier(toolbar)) }
         window.toolbar = nil
     }
@@ -160,10 +164,13 @@ import SwiftUI
     private func makeWindow(_ tab: RepositoryTab) -> RepositoryNativeWindow {
         let window = RepositoryNativeWindow(tabID: tab.id, permitsPresentation: permitsPresentation)
         window.repositoryWindows = self
-        let content = RepositoryWorkspaceView(workspace: workspace, tab: tab, presentsAlerts: permitsPresentation) { [weak self] in
+        let sidebarTitlebar = SidebarTitlebarAccessory(store: tab.store)
+        let content = RepositoryWorkspaceView(workspace: workspace, tab: tab, presentsAlerts: permitsPresentation,
+                                              sidebarTitlebar: sidebarTitlebar) { [weak self] in
             self?.updateDescriptor(tab.id)
         }
         window.contentViewController = NSHostingController(rootView: content.environment(\.layoutDirection, AppLocalization.layoutDirection))
+        window.addTitlebarAccessoryViewController(sidebarTitlebar)
         window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 1420, height: 900)), display: false)
         if permitsPresentation {
             if let source = lastSelectedID.flatMap({ self.window(for: $0) }) { window.setFrame(source.frame, display: false) }
@@ -205,9 +212,11 @@ import SwiftUI
         if let toolbar = window.toolbar {
             configureToolbar(toolbar)
         }
+        let sidebarTitlebar = window.titlebarAccessoryViewControllers.compactMap { $0 as? SidebarTitlebarAccessory }.first
+        sidebarTitlebar?.updateAvailability()
         DispatchQueue.main.async { [weak self] in
-            guard let self, let toolbar = self.window(for: id)?.toolbar else { return }
-            self.configureToolbar(toolbar)
+            if let self, let toolbar = self.window(for: id)?.toolbar { self.configureToolbar(toolbar) }
+            sidebarTitlebar?.updateWidth()
         }
         // Let the workspace paint one surface through the titlebar and its pinned headers.
         window.titlebarAppearsTransparent = true
