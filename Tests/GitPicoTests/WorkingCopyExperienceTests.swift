@@ -269,14 +269,12 @@ actor RecordingWorkingReader: WorkingDiffReading {
     #expect(try await GitProcess.run(["log", "-1", "--format=%s"], at: f.repository.root).text == "Created once\n")
 }
 
-@Test @MainActor func commitComposerCardAlignsAboveStatusBarAndKeepsSingleLineActionsAtMinimumWidth() async throws {
+@Test @MainActor func commitComposerKeepsSingleLineActionsAtMinimumWidth() async throws {
     let fixture = try await WorkingAppFixture.make(); defer { fixture.clean() }
     for index in 1...12 {
         try await fixture.write("file-\(index).txt", "edited \(index)\n")
     }
     try await fixture.sync()
-    #expect(RepositoryStatusBar.height + CommitComposer.outerBottomPadding == 34)
-
     func measureComposerHeight(width: CGFloat) -> CGFloat {
         let host = NSHostingView(rootView: CommitComposer(store: fixture.store).frame(width: width))
         host.layoutSubtreeIfNeeded()
@@ -289,6 +287,120 @@ actor RecordingWorkingReader: WorkingDiffReading {
     let narrowStagedHeight = measureComposerHeight(width: 270)
     #expect(abs(narrowStagedHeight - wideStagedHeight) <= 1)
     #expect(!NSApplication.shared.isActive && NSApplication.shared.windows.filter(\.isVisible).isEmpty)
+}
+
+@Test @MainActor func workingCopyStatusBarStaysInsideDiffAndComposerReachesBottom() async throws {
+    let fixture = try await WorkingAppFixture.make()
+    defer { fixture.clean() }
+    try await fixture.write("a.txt", "Updated working copy line\n")
+    for index in 1...24 {
+        try await fixture.write("file-\(index).txt", "New file \(index)\n")
+    }
+    let root = await fixture.repository.root
+    _ = try await GitProcess.run(["add", "file-1.txt"], at: root)
+    let workspace = RepositoryWorkspace(library: fixture.store.library, preferences: AppPreferences(file: fixture.root.appendingPathComponent("preferences.json")))
+    await workspace.open(root)
+    let store = workspace.activeStore
+    await store.rebuildWorkingList()
+    store.setWorkingSelection(["a.txt"])
+    await store.detailTask?.value
+
+    let windows = NativeRepositoryWindows(workspace: workspace, permitsPresentation: false)
+    windows.start()
+    defer { windows.stop(); workspace.shutdown() }
+    let window = try #require(windows.window(for: workspace.selectedID))
+    window.appearance = NSAppearance(named: .aqua)
+    let content = try #require(window.contentView)
+
+    func descendants(of view: NSView) -> [NSView] {
+        [view] + view.subviews.flatMap { descendants(of: $0) }
+    }
+
+    func workingScrollViews() -> (list: NSScrollView, diff: NSScrollView)? {
+        let views = descendants(of: content)
+        let diff = views.compactMap { $0 as? DiffScrollView }.first
+        let list = views.compactMap { view -> NSScrollView? in
+            guard let table = view as? NSTableView,
+                  !(table is DiffTableView),
+                  table.numberOfRows >= 24 else { return nil }
+            return table.enclosingScrollView
+        }.first
+        guard let list, let diff else { return nil }
+        return (list, diff)
+    }
+
+    let statusBackdropHeight = RepositoryStatusBar.height + RepositoryStatusBarBackground.featherHeight
+    func statusBackdrops() -> [CGRect] {
+        let bottom = content.convert(content.bounds, to: nil).minY
+        return descendants(of: content).compactMap { view in
+            guard let blur = view as? VariableBlurNSView else { return nil }
+            let frame = blur.convert(blur.bounds, to: nil)
+            guard abs(frame.minY - bottom) < 1,
+                  abs(frame.height - statusBackdropHeight) < 1 else { return nil }
+            return frame
+        }
+    }
+
+    for width: CGFloat in [1080, 1440] {
+        window.setContentSize(NSSize(width: width, height: 720))
+        let settledAfter = ContinuousClock.now + .milliseconds(650)
+        for _ in 0..<60 {
+            content.layoutSubtreeIfNeeded()
+            if ContinuousClock.now >= settledAfter, let views = workingScrollViews(),
+               views.list.contentView.contentInsets.bottom > 0,
+               views.diff.contentView.contentInsets.bottom == RepositoryStatusBar.height { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let views = try #require(workingScrollViews())
+        let listFrame = views.list.convert(views.list.bounds, to: nil)
+        let diffFrame = views.diff.convert(views.diff.bounds, to: nil)
+        let contentFrame = content.convert(content.bounds, to: nil)
+        let composer = NSHostingView(rootView: CommitComposer(store: store).frame(width: listFrame.width))
+        composer.layoutSubtreeIfNeeded()
+        #expect(abs(listFrame.minY - contentFrame.minY) < 1)
+        #expect(abs(views.list.contentView.contentInsets.bottom - composer.fittingSize.height) < 1)
+        #expect(abs(diffFrame.minY - contentFrame.minY) < 1)
+        #expect(views.diff.contentView.contentInsets.bottom == RepositoryStatusBar.height)
+
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            let backdrops = statusBackdrops()
+            let footer = try #require(backdrops.first)
+            #expect(backdrops.count == 1)
+            #expect(abs(footer.minX - diffFrame.minX) < 1)
+            #expect(abs(footer.maxX - diffFrame.maxX) < 1)
+            #expect(footer.minX >= listFrame.maxX)
+        }
+
+        if let capturePath = ProcessInfo.processInfo.environment["GITPICO_WORKING_FOOTER_CAPTURE"] {
+            let folder = URL(fileURLWithPath: capturePath, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+            content.cacheDisplay(in: content.bounds, to: bitmap)
+            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: folder.appendingPathComponent("working-copy-\(Int(width)).png"))
+        }
+    }
+
+    let diff = try #require(workingScrollViews()?.diff)
+    let diffLeft = diff.convert(diff.bounds, to: nil).minX
+    store.navigate(.history)
+    func historyScroll() -> NSScrollView? {
+        descendants(of: content).compactMap { ($0 as? HistoryTableView)?.enclosingScrollView }.first
+    }
+    for _ in 0..<60 {
+        content.layoutSubtreeIfNeeded()
+        if historyScroll()?.contentView.contentInsets.bottom == RepositoryStatusBar.height { break }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(historyScroll()?.contentView.contentInsets.bottom == RepositoryStatusBar.height)
+    if !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+        let backdrops = statusBackdrops()
+        let footer = try #require(backdrops.first)
+        #expect(backdrops.count == 1)
+        #expect(footer.minX < diffLeft)
+        #expect(abs(footer.maxX - content.convert(content.bounds, to: nil).maxX) < 1)
+    }
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
 }
 
 @Test @MainActor func commitComposerDescriptionDisclosureInterpolatesHeightAndRespectsReduceMotion() async throws {

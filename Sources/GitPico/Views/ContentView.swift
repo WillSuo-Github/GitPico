@@ -30,7 +30,11 @@ struct ContentView: View {
         .navigationTitle(store.isChoosingRepository ? String(localized: "Repositories") : store.title)
         .navigationSubtitle(store.isChoosingRepository ? String(localized: "Choose a repository") : store.navigationSubtitle)
         .modifier(StandaloneRepositoryToolbarModifier(store: store))
-        .safeAreaInset(edge: .bottom, spacing: 0) { if showsSidebar { RepositoryStatusBar(store: store) } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if showsSidebar && (!store.showsRepositoryStatus || store.destination != .workingCopy) {
+                RepositoryStatusBar(store: store)
+            }
+        }
         .safeAreaInset(edge: .top, spacing: 0) { if !store.isChoosingRepository { VStack(spacing: 0) { UpstreamRecoveryBanner(store: store); AutomaticStashBanner(store: store); GitFlowOperationBanner(store: store); if store.destination != .workingCopy { OperationBanner(store: store) } } } }
         .task(id: store.search) { await store.searchHistory() }
         .modifier(RepositoryPresentations(store: store))

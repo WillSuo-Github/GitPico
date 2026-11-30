@@ -32,7 +32,7 @@ struct RepositoryWorkspaceView: View {
             if !showsRepository { RepositoryStatusBar(store: tab.store) }
         }
         .overlay(alignment: .bottom) {
-            if showsRepository { RepositoryStatusBar(store: tab.store, showsBackground: false) }
+            if showsRepository { WorkspaceStatusBar(store: tab.store, layer: .controls) }
         }
         .onChange(of: tab.title, initial: true) { descriptorChanged() }
         .onChange(of: tab.isBusy) { descriptorChanged() }
@@ -80,13 +80,7 @@ struct RepositoryWorkspaceView: View {
             }
             .safeAreaPadding(.bottom, showsRepository ? 0 : RepositoryStatusBar.height)
             .overlay(alignment: .bottom) {
-                if showsRepository {
-                    RepositoryStatusBarBackground(
-                        isRunning: tab.store.isPerformingStatusActivity,
-                        featherHeight: RepositoryStatusBarBackground.featherHeight
-                    )
-                    .frame(height: statusBarInset + RepositoryStatusBarBackground.featherHeight)
-                }
+                if showsRepository { WorkspaceStatusBar(store: tab.store, layer: .backdrop) }
             }
         }
         .navigationSplitViewStyle(.balanced)
@@ -95,5 +89,27 @@ struct RepositoryWorkspaceView: View {
         }
         .frame(minWidth: 1080, minHeight: 680)
         .disabled(tab.isOpening)
+    }
+}
+
+private struct WorkspaceStatusBar: View {
+    enum Layer { case controls, backdrop }
+
+    let store: RepositoryStore
+    let layer: Layer
+
+    var body: some View {
+        if store.destination != .workingCopy {
+            switch layer {
+            case .controls:
+                RepositoryStatusBar(store: store, showsBackground: false)
+            case .backdrop:
+                RepositoryStatusBarBackground(
+                    isRunning: store.isPerformingStatusActivity,
+                    featherHeight: RepositoryStatusBarBackground.featherHeight
+                )
+                .frame(height: RepositoryStatusBar.height + RepositoryStatusBarBackground.featherHeight)
+            }
+        }
     }
 }

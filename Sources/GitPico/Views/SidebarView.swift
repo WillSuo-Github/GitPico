@@ -4,7 +4,8 @@ import SwiftUI
 
 struct SidebarView: View {
     @Bindable var store: RepositoryStore
-    @Environment(\.repositoryStatusBarInset) private var statusBarInset
+    @Environment(\.repositoryStatusBarInset) private var windowStatusBarInset
+    private var statusBarInset: CGFloat { store.destination == .workingCopy ? 0 : windowStatusBarInset }
     private static let filterBarHeight: CGFloat = 34
     @State private var selectedDestinations: Set<Destination> = []
     var filter: String { store.sidebarFilter }

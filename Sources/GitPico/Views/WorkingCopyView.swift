@@ -72,8 +72,15 @@ struct WorkingCopyView: View {
                         .staggeredEntrance(isShowing: entered, index: 1, style: .card)
                 }
             }
+            .environment(\.repositoryStatusBarInset, 0)
         } trailing: {
             WorkingDiffView(store: store)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environment(\.repositoryStatusBarInset, RepositoryStatusBar.height)
+                .overlay(alignment: .bottom) {
+                    RepositoryStatusBar(store: store, alignsTrailing: true)
+                }
+                .clipped()
         }.task(id: "\(store.repositoryToken):\(store.showAllFiles):\(store.showIgnoredFiles):\(store.showAssumeUnchanged)") { if store.showAllFiles || store.showIgnoredFiles || store.showAssumeUnchanged { await store.refreshFileBrowser() } }
         .task(id: store.workingFilesInput) { await store.rebuildWorkingList() }
         .staggeredEntranceTrigger($entered, id: store.repositoryToken)
