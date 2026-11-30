@@ -3,6 +3,7 @@ import SwiftUI
 struct RepositoryWorkspaceView: View {
     @Bindable var workspace: RepositoryWorkspace
     @Bindable var tab: RepositoryTab
+    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     var presentsAlerts: Bool
     var descriptorChanged: () -> Void
     private var showsRepository: Bool { !tab.showsRepositoryPicker && tab.store.snapshot != nil }
@@ -18,12 +19,12 @@ struct RepositoryWorkspaceView: View {
             if showsRepository {
                 splitView
                     .toolbar(id: RepositoryToolbar.customizationIdentifier) {
-                        RepositoryToolbar(store: tab.store)
+                        RepositoryToolbar(store: tab.store, columnVisibility: $columnVisibility)
                     }
             } else {
                 splitView
                     .toolbar(id: RepositoryPickerToolbar.toolbarIdentifier) {
-                        RepositoryPickerToolbar(store: tab.store)
+                        RepositoryPickerToolbar(store: tab.store, columnVisibility: $columnVisibility)
                     }
             }
         }
@@ -45,7 +46,7 @@ struct RepositoryWorkspaceView: View {
     }
 
     private var splitView: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             VStack(spacing: 0) {
                 Group {
                     if showsRepository {
@@ -58,12 +59,8 @@ struct RepositoryWorkspaceView: View {
                 .safeAreaPadding(.bottom, showsRepository ? 0 : RepositoryStatusBar.height)
             }
             .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
-            .toolbar {
-                ToolbarItem(id: "repository.menu") {
-                    RepositoryMenu(store: tab.store)
-                }
-                .customizationBehavior(.disabled)
-            }
+            // Publish fixed toolbar items at the window level so AppKit can synchronize restored tabs.
+            .toolbar(removing: .sidebarToggle)
         } detail: {
             VStack(spacing: 0) {
                 if let warning = workspace.draftSaveWarning {

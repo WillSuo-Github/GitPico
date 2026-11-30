@@ -5,6 +5,63 @@ import Sparkle
 import Testing
 @testable import GitPico
 
+@Test @MainActor func nativeStartupLaysOutRestoredRepositoryToolbars() async throws {
+    let defaults = UserDefaults.standard
+    let toolbarKey = "NSToolbar Configuration \(RepositoryToolbar.customizationIdentifier)"
+    let originalConfiguration = defaults.object(forKey: toolbarKey)
+    let savedItems = [
+        "NSToolbarFlexibleSpaceItem", "repository.menu", "repository.centerSpacing", "NSToolbarFlexibleSpaceItem",
+        "repository.back", "repository.forward", "repository.undo", "repository.redo", "repository.fetch",
+        "repository.pull", "repository.push", "repository.stash", "repository.terminal", "repository.openExternal", "repository.search"
+    ]
+    let defaultItems = Array(savedItems.prefix(2)) + [
+        "com.apple.SwiftUI.navigationSplitView.toggleSidebar", "com.apple.SwiftUI.splitViewSeparator-0"
+    ] + Array(savedItems.dropFirst(2))
+    defaults.set([
+        "TB Is Shown": true, "TB Display Mode": NSToolbar.DisplayMode.iconOnly.rawValue,
+        "TB Icon Size Mode": 1, "TB Size Mode": 1,
+        "TB Item Identifiers": savedItems, "TB Default Item Identifiers": defaultItems
+    ], forKey: toolbarKey)
+    defer { defaults.set(originalConfiguration, forKey: toolbarKey) }
+
+    let fixture = try await WorkingAppFixture.make()
+    defer { fixture.clean() }
+    let seed = RepositoryWorkspace(library: fixture.store.library)
+    var savedTabs: [WorkspaceSessionTab] = []
+    for index in 0..<8 {
+        let repository = try await GitRepository.create(at: fixture.root.appendingPathComponent("Restored-\(index)"))
+        var navigation = seed.activeStore.sessionState
+        navigation.destination = index == 1 ? .history : .workingCopy
+        savedTabs.append(WorkspaceSessionTab(id: UUID(), path: await repository.root.path, choosing: false, navigation: navigation))
+    }
+    let order = savedTabs.map(\.id)
+    let selected = order[3]
+    let frame = NSRect(x: -10000, y: -10000, width: 1920, height: 1050)
+    let group = WorkspaceWindowGroup(tabs: order, selected: selected, x: frame.minX, y: frame.minY, width: frame.width, height: frame.height)
+    try seed.session.save(WorkspaceSession(tabs: savedTabs, selected: selected, windows: [group]))
+
+    let restored = RepositoryWorkspace(library: seed.library)
+    let windows = NativeRepositoryWindows(workspace: restored, permitsPresentation: false)
+    defer { windows.stop(); restored.shutdown() }
+    windows.holdPresentation()
+    windows.start()
+    await restored.restoreSavedSession()
+    for id in order {
+        let window = try #require(windows.window(for: id))
+        window.setFrame(frame, display: false)
+        window.contentView?.superview?.layoutSubtreeIfNeeded()
+        let toolbar = try #require(window.toolbar)
+        #expect(toolbar.identifier == RepositoryToolbar.customizationIdentifier)
+        let items = toolbar.itemIdentifiers.map(\.rawValue)
+        #expect(items.filter { $0 == "repository.menu" }.count == 1)
+        #expect(items.filter { $0 == "repository.toggleSidebar" }.count == 1)
+    }
+    windows.releasePresentation()
+    #expect(restored.selectedID == selected)
+    #expect(windows.sessionWindows().contains { $0.tabs == order && $0.selected == selected })
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}
+
 @Test @MainActor func nativeSessionRestoresThreeAndFourTabsInSavedVisualOrder() async throws {
     for held in [false, true] {
         let f = try await NativeTabFixture.make(); defer { f.clean() }

@@ -259,6 +259,8 @@ import Testing
 
     let visibleIDs = toolbar.items.map(\.itemIdentifier.rawValue)
     for required in [
+        "repository.menu",
+        "repository.toggleSidebar",
         "repository.back",
         "repository.forward",
         "repository.undo",

@@ -16,10 +16,6 @@ struct ContentView: View {
                 NavigationSplitView {
                     SidebarView(store: store)
                         .navigationSplitViewColumnWidth(min: 220, ideal: 359, max: 450)
-                        .toolbar {
-                            ToolbarItem(id: "repository.menu") { RepositoryMenu(store: store) }
-                                .customizationBehavior(.disabled)
-                        }
                 } detail: { RepositoryDetailView(store: store) }
             } else {
                 RepositoryDetailView(store: store)
