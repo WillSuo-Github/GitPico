@@ -84,7 +84,11 @@ struct WorkingCopyView: View {
     private func workingFileItem(_ file: WorkingFileEntry, showsParentFolder: Bool) -> some View {
         if let change = file.change {
             WorkingFileRow(store: store, file: change, showsParentFolder: showsParentFolder)
-                .picoDrag(store, .workingFiles(store.selectedWorkingFiles.contains(file.path) ? store.selectedWorkingFiles.sorted().filter { path in store.changes.contains { $0.path == path } } : [file.path]))
+                .onDrag {
+                    // Resolve the selection at drag start to avoid rebuilding it for each row.
+                    let paths = store.workingTargets(file.path).map(\.path).sorted()
+                    return store.dragProvider(.workingFiles(paths))
+                }
         } else {
             BrowserFileRow(store: store, file: file, showsParentFolder: showsParentFolder)
         }

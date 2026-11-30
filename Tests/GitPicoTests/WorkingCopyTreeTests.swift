@@ -253,7 +253,63 @@ import Testing
     return nil
 }
 
-@Test @MainActor func workingCopyViewTreeModeRendersSelectionAndCollapseWithoutWindows() async throws {
+@Suite(.serialized) @MainActor struct WorkingCopyNativeListTests {
+    @Test func selectAllSelectsLargeChangeList() async throws {
+        try await verifySelectAllSelectsLargeChangeList()
+    }
+
+    @Test func treeModeRendersSelectionAndCollapseWithoutWindows() async throws {
+        try await verifyTreeModeRendersSelectionAndCollapseWithoutWindows()
+    }
+}
+
+@MainActor private func verifySelectAllSelectsLargeChangeList() async throws {
+    let reader = RecordingWorkingReader()
+    let fixture = try await WorkingAppFixture.make(reader: reader)
+    defer { fixture.clean() }
+    let previousTree = AppPreferences.shared.workingTreeView
+    AppPreferences.shared.workingTreeView = false
+    defer { AppPreferences.shared.workingTreeView = previousTree }
+
+    let paths = (0..<582).map { String(format: "Vendor/Headers/file-%03d.h", $0) }
+    for path in paths {
+        try await writeNested(fixture, path, "// test file\n")
+    }
+    try await fixture.sync()
+
+    let window = RepositoryNativeWindow(tabID: UUID(), permitsPresentation: false)
+    window.tabbingMode = .disallowed
+    window.styleMask = [.borderless]
+    window.contentMinSize = .zero
+    window.setFrame(NSRect(x: -10000, y: -10000, width: 980, height: 680), display: false)
+    let host = NSHostingView(rootView: WorkingCopyView(store: fixture.store))
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+
+    for _ in 0..<18 {
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    let table = try #require(findWorkingListTableView(in: host))
+    try #require(table.numberOfRows == paths.count)
+    table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    await fixture.store.detailTask?.value
+    try #require(fixture.store.selectedWorkingFiles == [paths[0]])
+    let initialReads = await reader.reads
+
+    table.selectAll(nil)
+    host.layoutSubtreeIfNeeded()
+
+    #expect(table.selectedRowIndexes.count == paths.count)
+    #expect(fixture.store.selectedWorkingFiles == Set(paths))
+    #expect(fixture.store.selectedChange == paths[1])
+    await fixture.store.detailTask?.value
+    #expect(await reader.reads == initialReads + 1)
+    #expect(fixture.store.workingPreparedDiff?.source.contains(paths[1]) == true)
+    #expect(!NSApplication.shared.isActive && NSApplication.shared.windows.filter(\.isVisible).isEmpty)
+}
+
+@MainActor private func verifyTreeModeRendersSelectionAndCollapseWithoutWindows() async throws {
     let fixture = try await WorkingAppFixture.make(); defer { fixture.clean() }
     let previousTree = AppPreferences.shared.workingTreeView
     defer { AppPreferences.shared.workingTreeView = previousTree }
