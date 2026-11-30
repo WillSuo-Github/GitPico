@@ -59,6 +59,12 @@ import Testing
     windows.releasePresentation()
     #expect(restored.selectedID == selected)
     #expect(windows.sessionWindows().contains { $0.tabs == order && $0.selected == selected })
+    let previousWindow = try #require(windows.window(for: selected))
+    windows.closeWindowGroup(previousWindow)
+    #expect(previousWindow.toolbar == nil && previousWindow.contentViewController == nil)
+    windows.reopen()
+    #expect(restored.selectedID == selected)
+    #expect(windows.sessionWindows().contains { $0.tabs == order && $0.selected == selected })
     #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
 }
 

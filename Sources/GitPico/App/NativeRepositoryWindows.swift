@@ -36,7 +36,16 @@ import SwiftUI
         configuredToolbars.removeAll()
         let windows = controllers.values.compactMap(\.window)
         controllers.removeAll()
-        for window in windows { window.delegate = nil; window.close() }
+        for window in windows { closeManagedWindow(window) }
+    }
+    private func closeManagedWindow(_ window: NSWindow) {
+        window.delegate = nil
+        window.close()
+        // A closed AppKit window can outlive its controller. Its hosting view and shared
+        // toolbar must be detached before another window restores the toolbar configuration.
+        window.contentViewController = nil
+        if let toolbar = window.toolbar { configuredToolbars.remove(ObjectIdentifier(toolbar)) }
+        window.toolbar = nil
     }
     func window(for id: UUID) -> RepositoryNativeWindow? { controllers[id]?.window as? RepositoryNativeWindow }
     func prepareNewTab(from id: UUID) {
@@ -129,9 +138,7 @@ import SwiftUI
         }
         let hiddenIDs = Set(closedGroups.flatMap(\.tabs))
         for id in Array(controllers.keys) where !ids.contains(id) && !nativeClosing.contains(id) {
-            let controller = controllers.removeValue(forKey: id)
-            controller?.window?.delegate = nil
-            controller?.window?.close()
+            if let window = controllers.removeValue(forKey: id)?.window { closeManagedWindow(window) }
         }
         var anchor = (preparedAnchorID ?? lastSelectedID).flatMap { window(for: $0) }
         preparedAnchorID = nil
@@ -313,7 +320,7 @@ import SwiftUI
         closedGroups.append(group)
         synchronizing = true
         let windows = group.tabs.compactMap { controllers.removeValue(forKey: $0)?.window }
-        for window in windows { window.delegate = nil; window.close() }
+        for window in windows { closeManagedWindow(window) }
         synchronizing = false
         if let remaining = (NSApp.keyWindow as? RepositoryNativeWindow)?.tabID, controllers[remaining] != nil {
             workspace.select(remaining)
