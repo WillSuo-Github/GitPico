@@ -12,59 +12,51 @@ struct WorkingCopyView: View {
         let treeRows = preferences.workingTreeView ? store.visibleWorkingTreeRows : []
         let hasFolders = store.hasWorkingTreeFolders
         let showFolderCheckboxes = !store.changes.isEmpty
+        let selection = store.selectedWorkingFiles
+        let selectionActions = WorkingSelectionActions(targets: selection.isEmpty ? [] : store.workingTargets())
         PersistentSplitView(name: "working", width: 340) {
             PinnedScrollPane { insets in
-                List(selection: Binding<Set<String>>(get: { store.selectedWorkingFiles }, set: { paths in
-                    // SwiftUI sends Select All as one change to the set of visible file tags.
-                    let addsMultipleFiles = paths.count - store.selectedWorkingFiles.count > 1
-                    let selectsAllVisibleFiles = addsMultipleFiles && (preferences.workingTreeView
-                        ? treeRows.allSatisfy { row in
-                            if case .file(let file) = row.kind { return paths.contains(file.path) }
-                            return true
-                        }
-                        : paths == store.workingList.paths)
-                    store.setWorkingSelection(paths, keepingActiveFile: selectsAllVisibleFiles)
-                })) {
+                Group {
                     if preferences.workingTreeView {
-                        ForEach(treeRows) { row in
-                            switch row.kind {
-                            case .folder(let folder, let isExpanded):
-                                WorkingFolderRow(
-                                    store: store,
-                                    folder: folder,
-                                    depth: row.depth,
-                                    isExpanded: isExpanded,
-                                    showsCheckboxColumn: showFolderCheckboxes
-                                )
-                                .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                            case .file(let file):
-                                workingFileItem(file, showsParentFolder: false)
-                                    .padding(.leading, WorkingTreeLayout.fileLeadingInset(depth: row.depth, hasFolders: hasFolders))
-                                    .background(alignment: .leading) {
-                                        WorkingTreeIndentGuides(
-                                            depth: row.depth,
-                                            isSelected: store.selectedWorkingFiles.contains(file.path)
-                                        )
-                                    }
-                                    .tag(file.path)
+                        List(selection: Binding<Set<String>>(get: { store.selectedWorkingFiles }, set: { paths in
+                            store.setWorkingSelection(paths, keepingActiveFile: true)
+                        })) {
+                            ForEach(treeRows) { row in
+                                switch row.kind {
+                                case .folder(let folder, let isExpanded):
+                                    WorkingFolderRow(
+                                        store: store,
+                                        folder: folder,
+                                        depth: row.depth,
+                                        isExpanded: isExpanded,
+                                        showsCheckboxColumn: showFolderCheckboxes
+                                    )
                                     .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                                case .file(let file):
+                                    workingFileItem(file, showsParentFolder: false, isSelected: selection.contains(file.path), selectionActions: selectionActions)
+                                        .padding(.leading, WorkingTreeLayout.fileLeadingInset(depth: row.depth, hasFolders: hasFolders))
+                                        .background(alignment: .leading) {
+                                            WorkingTreeIndentGuides(
+                                                depth: row.depth,
+                                                isSelected: selection.contains(file.path)
+                                            )
+                                        }
+                                        .tag(file.path)
+                                        .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                                }
                             }
-                        }
+                        }.listStyle(.plain).pinnedScrollInsets(insets)
                     } else {
-                        ForEach(files) { file in
-                            workingFileItem(file, showsParentFolder: true)
-                                .tag(file.path)
-                                .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                        }
+                        WorkingFlatList(store: store, files: files, selection: selection, insets: insets)
                     }
-                }.listStyle(.plain).pinnedScrollInsets(insets)
+                }
                 .staggeredEntrance(isShowing: entered, index: 0, style: .pane)
                 .overlay {
                     if files.isEmpty && store.isLoadingWorkingFiles { ProgressView("Loading files…") }
                     else if files.isEmpty { EmptyPane(title: isFiltered ? String(localized: "No matching files") : String(localized: "Nothing to commit"), subtitle: isFiltered ? String(localized: "Change the file filter or refresh.") : String(localized: "Your working copy matches HEAD. Show All Files to browse the tree."), icon: isFiltered ? "line.3.horizontal.decrease.circle" : "checkmark.seal") }
                 }
             } top: {
-                WorkingListHeader(store: store)
+                WorkingListHeader(store: store, selectionCount: selection.count, selectionActions: selectionActions)
                 if store.snapshot?.operation != RepositoryOperation.none {
                     WorkingOperationPanel(store: store, onlyConflicts: $store.workingOnlyConflicts)
                 }
@@ -90,9 +82,10 @@ struct WorkingCopyView: View {
     }
 
     @ViewBuilder
-    private func workingFileItem(_ file: WorkingFileEntry, showsParentFolder: Bool) -> some View {
+    private func workingFileItem(_ file: WorkingFileEntry, showsParentFolder: Bool, isSelected: Bool, selectionActions: WorkingSelectionActions) -> some View {
         if let change = file.change {
-            WorkingFileRow(store: store, file: change, showsParentFolder: showsParentFolder)
+            WorkingFileRow(store: store, file: change, showsParentFolder: showsParentFolder, isSelected: isSelected,
+                           targetActions: isSelected ? selectionActions : WorkingSelectionActions(targets: [change]))
                 .onDrag {
                     // Resolve the selection at drag start to avoid rebuilding it for each row.
                     let paths = store.workingTargets(file.path).map(\.path).sorted()
@@ -104,17 +97,28 @@ struct WorkingCopyView: View {
     }
 }
 
+struct WorkingSelectionActions {
+    let canStage: Bool
+    let canUnstage: Bool
+
+    init(targets: [FileChange]) {
+        canStage = targets.contains { !$0.isConflicted && $0.isUnstaged }
+        canUnstage = targets.contains { !$0.isConflicted && $0.isStaged }
+    }
+}
+
 /// Branch → upstream, change counts, sorting/visibility options and bulk staging.
-struct WorkingListHeader: View {
+private struct WorkingListHeader: View {
     @Bindable var store: RepositoryStore
+    let selectionCount: Int
+    let selectionActions: WorkingSelectionActions
     @State private var preferences = AppPreferences.shared
     var upstream: String? { store.snapshot?.references.first(where: \.isCurrent)?.upstream.nilIfEmpty }
     var body: some View {
         let unstagedCount = store.unstaged.count, stagedCount = store.staged.count
-        let visibleChanges = store.visibleWorkingChanges
+        let visibleChanges = store.workingList.files.compactMap(\.change)
         let visibleStageCount = visibleChanges.count { $0.isUnstaged && !$0.isConflicted }
         let visibleUnstageCount = visibleChanges.count { $0.isStaged && !$0.isConflicted }
-        let selectionCount = store.selectedWorkingFiles.count
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text("Changes").font(.system(size: 13, weight: .semibold))
@@ -162,11 +166,10 @@ struct WorkingListHeader: View {
             }.font(.system(size: 11)).foregroundStyle(.secondary).truncationMode(.middle)
             HStack(spacing: 8) {
                 if selectionCount > 1 {
-                    let targets = store.workingTargets()
                     Button("Stage") { store.stageSelectedFiles() }
-                        .disabled(store.isBusy || !targets.contains { $0.isUnstaged && !$0.isConflicted })
+                        .disabled(store.isBusy || !selectionActions.canStage)
                     Button("Unstage") { store.unstageSelectedFiles() }
-                        .disabled(store.isBusy || !targets.contains { $0.isStaged && !$0.isConflicted })
+                        .disabled(store.isBusy || !selectionActions.canUnstage)
                     Spacer(minLength: 0)
                     Text("\(selectionCount) selected").font(.system(size: 11)).foregroundStyle(.secondary)
                 } else {
@@ -196,12 +199,18 @@ struct WorkingListHeader: View {
 
 struct WorkingFileRow: View {
     @Environment(\.controlActiveState) private var activeState
-    var isSelected: Bool { store.selectedWorkingFiles.contains(file.path) }
     var selectedText: Color { Color(nsColor: activeState == .key ? .alternateSelectedControlTextColor : .unemphasizedSelectedTextColor) }
     @Bindable var store: RepositoryStore
     let file: FileChange
-    var showsParentFolder: Bool = true
-    var body: some View {
+    let showsParentFolder: Bool
+    let isSelected: Bool
+    let targetActions: WorkingSelectionActions
+    var usesContextMenu = true
+    @ViewBuilder var body: some View {
+        if usesContextMenu { row.contextMenu { menuItems } }
+        else { row }
+    }
+    private var row: some View {
         HStack(spacing: 8) {
             Button { store.toggleWorkingFile(file) } label: {
                 Image(systemName: file.isStaged ? (file.isUnstaged ? "minus.square.fill" : "checkmark.square.fill") : "square")
@@ -214,27 +223,27 @@ struct WorkingFileRow: View {
             FilePathLabel(path: file.path, selectedText: isSelected ? selectedText : nil, showsParentFolder: showsParentFolder)
             Spacer(minLength: 0)
         }.frame(height: 24).contentShape(Rectangle()).help(file.path + " · " + (file.isStaged && file.isUnstaged ? String(localized: "Staged and unstaged changes") : file.isStaged ? String(localized: "Staged") : localizedFileStatus(file.displayStatus)))
-        .contextMenu {
-            LFSFileContextMenu(store: store, path: file.path)
-            if file.isConflicted { Button("Resolve Conflict…") { store.selectChange(file, staged: false) } }
-            else {
-                Button("Stage Selected Files") { store.stageSelectedFiles(file.path) }.disabled(store.isBusy || !store.workingTargets(file.path).contains { $0.isUnstaged && !$0.isConflicted })
-                Button("Unstage Selected Files") { store.unstageSelectedFiles(file.path) }.disabled(store.isBusy || !store.workingTargets(file.path).contains { $0.isStaged && !$0.isConflicted })
-            }
-            Divider()
-            Button("Discard Local Changes…") { store.discardSelection(file.path) }.disabled(store.isBusy || file.isConflicted)
-            Menu("Save Patch as File") {
-                Button("Unstaged Changes…") { store.localChange(.export(.unstaged, store.selectedWorkingFiles.contains(file.path) ? store.selectedWorkingFiles.sorted() : [file.path])) }.disabled(!file.isUnstaged)
-                Button("Staged Changes…") { store.localChange(.export(.staged, store.selectedWorkingFiles.contains(file.path) ? store.selectedWorkingFiles.sorted() : [file.path])) }.disabled(!file.isStaged)
-            }.disabled(store.isBusy || file.isConflicted)
-            Divider()
-            Button("Stash This File…") { store.stashAction(.save([file.path], false)) }.disabled(file.isConflicted || store.snapshot?.hasHEAD != true)
-            Button("Compare in External Tool…") { store.externalTool(.working(file.path, store.stagedDiff)) }.disabled(file.isConflicted || store.isBusy)
-            Button("Show File History…") { store.navigate(.fileHistory(file.path, "HEAD")) }.disabled(store.snapshot?.hasHEAD != true || file.isUntracked)
-            Button("Open in Default Editor") { if let root = store.snapshot?.root { NSWorkspace.shared.open(root.appendingPathComponent(file.path)) } }
-            Button("Reveal in Finder") { if let root = store.snapshot?.root { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent(file.path)]) } }
-            Button("Copy Path") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(file.path, forType: .string) }
+    }
+    @ViewBuilder var menuItems: some View {
+        LFSFileContextMenu(store: store, path: file.path)
+        if file.isConflicted { Button("Resolve Conflict…") { store.selectChange(file, staged: false) } }
+        else {
+            Button("Stage Selected Files") { store.stageSelectedFiles(file.path) }.disabled(store.isBusy || !targetActions.canStage)
+            Button("Unstage Selected Files") { store.unstageSelectedFiles(file.path) }.disabled(store.isBusy || !targetActions.canUnstage)
         }
+        Divider()
+        Button("Discard Local Changes…") { store.discardSelection(file.path) }.disabled(store.isBusy || file.isConflicted)
+        Menu("Save Patch as File") {
+            Button("Unstaged Changes…") { store.localChange(.export(.unstaged, store.selectedWorkingFiles.contains(file.path) ? store.selectedWorkingFiles.sorted() : [file.path])) }.disabled(!file.isUnstaged)
+            Button("Staged Changes…") { store.localChange(.export(.staged, store.selectedWorkingFiles.contains(file.path) ? store.selectedWorkingFiles.sorted() : [file.path])) }.disabled(!file.isStaged)
+        }.disabled(store.isBusy || file.isConflicted)
+        Divider()
+        Button("Stash This File…") { store.stashAction(.save([file.path], false)) }.disabled(file.isConflicted || store.snapshot?.hasHEAD != true)
+        Button("Compare in External Tool…") { store.externalTool(.working(file.path, store.stagedDiff)) }.disabled(file.isConflicted || store.isBusy)
+        Button("Show File History…") { store.navigate(.fileHistory(file.path, "HEAD")) }.disabled(store.snapshot?.hasHEAD != true || file.isUntracked)
+        Button("Open in Default Editor") { if let root = store.snapshot?.root { NSWorkspace.shared.open(root.appendingPathComponent(file.path)) } }
+        Button("Reveal in Finder") { if let root = store.snapshot?.root { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent(file.path)]) } }
+        Button("Copy Path") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(file.path, forType: .string) }
     }
 }
 

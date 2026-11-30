@@ -3,6 +3,7 @@ import Foundation
 import GitCore
 import SwiftUI
 import Testing
+import UniformTypeIdentifiers
 @testable import GitPico
 
 @Test func workingFileTreeCompactsSingleChildChainsSortsFoldersFirstAndAggregatesStageStates() throws {
@@ -289,20 +290,21 @@ import Testing
     let directory = root.appendingPathComponent("Sources/Vendor/Generated")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let paths = (0..<582).map { String(format: "Sources/Vendor/Generated/File%03d.swift", $0) }
-    let baseline = Data((0..<2_000).map { "let oldValue\($0) = [\"id\": \($0), \"type\": \"original\", \"displayName\": \"Original value in the generated registry\", \"isEnabled\": true]\n" }.joined().utf8)
-    let edited = Data((0..<2_000).map { "let newValue\($0) = [\"id\": \($0), \"type\": \"updated\", \"displayName\": \"Updated value in the generated registry\", \"isEnabled\": false]\n" }.joined().utf8)
+    let baseline = Data((0..<4_200).map { "let oldValue\($0) = [\"id\": \($0), \"type\": \"original\", \"displayName\": \"Original value in the generated registry\", \"isEnabled\": true]\n" }.joined().utf8)
     for path in paths { try baseline.write(to: root.appendingPathComponent(path)) }
     _ = try await GitProcess.run(["add", "--", "Sources"], at: root)
     _ = try await GitProcess.run(["commit", "-m", "Add generated files"], at: root)
-    for path in paths { try edited.write(to: root.appendingPathComponent(path)) }
+    try FileManager.default.removeItem(at: directory)
     try await fixture.sync()
+    #expect(fixture.store.changes.count == paths.count)
+    #expect(fixture.store.changes.allSatisfy { $0.worktree == "D" })
 
     let window = RepositoryNativeWindow(tabID: UUID(), permitsPresentation: false)
     window.tabbingMode = .disallowed
     window.styleMask = [.borderless]
     window.contentMinSize = .zero
     window.setFrame(NSRect(x: -10000, y: -10000, width: 1200, height: 720), display: false)
-    let host = NSHostingView(rootView: WorkingCopyView(store: fixture.store).environment(\.repositoryStatusMotionEnabled, false))
+    let host = NSHostingView(rootView: WorkingCopyView(store: fixture.store))
     window.contentView = host
     defer { window.contentView = nil; window.close() }
 
@@ -325,12 +327,19 @@ import Testing
     #expect(clip.bounds.minY > 0)
     let prepared = try #require(fixture.store.workingPreparedDiff)
     #expect(prepared.source.utf8.count > 450_000)
+    try #require(window.makeFirstResponder(table))
 
-    func observe(_ title: String, action: () -> Void) async throws {
+    func anchorRowPosition() -> CGFloat {
+        table.convert(table.rect(ofRow: initialRow), to: host).minY
+    }
+
+    func observe(_ title: String, action: () async throws -> Void) async throws {
         let originalY = clip.bounds.minY
         let originalInset = clip.contentInsets.top
+        let originalRowPosition = anchorRowPosition()
         let reads = await reader.reads
         let trace = WorkingListViewportTrace(offset: originalY)
+        let rowTrace = WorkingListViewportTrace(offset: originalRowPosition)
         let postedBoundsChanges = clip.postsBoundsChangedNotifications
         clip.postsBoundsChangedNotifications = true
         let notifications = NotificationCenter.default.addObserver(
@@ -345,39 +354,103 @@ import Testing
 
         let start = ContinuousClock.now
         var longestGap = Duration.zero
+        var gapsOver20Milliseconds = 0
         let heartbeat = Task { @MainActor in
             var previous = start
             while !Task.isCancelled {
                 let now = ContinuousClock.now
-                longestGap = max(longestGap, previous.duration(to: now))
+                rowTrace.record(anchorRowPosition())
+                let gap = previous.duration(to: now)
+                longestGap = max(longestGap, gap)
+                if gap > .milliseconds(20) { gapsOver20Milliseconds += 1 }
                 previous = now
                 try? await Task.sleep(for: .milliseconds(8))
             }
         }
         defer { heartbeat.cancel() }
-        action()
+        try await action()
         let startLayout = ContinuousClock.now
         host.layoutSubtreeIfNeeded()
         let startPreview = ContinuousClock.now
+        // AppKit's mouse tracking can defer delivering the selection notification.
+        try await Task.sleep(for: .milliseconds(20))
         await fixture.store.detailTask?.value
         let preview = startPreview.duration(to: .now)
-        try await Task.sleep(for: .milliseconds(350))
+        try await Task.sleep(for: .milliseconds(650))
+        await fixture.store.detailTask?.value
         host.layoutSubtreeIfNeeded()
         trace.record(clip.bounds.minY)
+        rowTrace.record(anchorRowPosition())
         #expect(trace.offsets.allSatisfy { abs($0 - originalY) <= 1 }, "The working list moved during \(title).")
+        #expect(rowTrace.offsets.allSatisfy { abs($0 - originalRowPosition) <= 1 }, "The same file row moved in the window during \(title).")
         #expect(abs(clip.contentInsets.top - originalInset) <= 1, "The working list inset changed during \(title).")
         if ProcessInfo.processInfo.environment["GITPICO_WORKING_SELECTION_TRACE"] != nil {
             let selectionTime = start.duration(to: startLayout)
             let layoutTime = startLayout.duration(to: startPreview)
-            print("Working Copy large changes \(title): action=\(selectionTime) layout=\(layoutTime) preview=\(preview) mainGap=\(longestGap) viewport=\(trace.offsets) topInset=\(originalInset)→\(clip.contentInsets.top) reads=\(await reader.reads - reads) active=\(fixture.store.selectedChange ?? "none")")
+            print("Working Copy large changes \(title): action=\(selectionTime) layout=\(layoutTime) preview=\(preview) mainGap=\(longestGap) gapsOver20ms=\(gapsOver20Milliseconds) viewport=\(trace.offsets) topInset=\(originalInset)→\(clip.contentInsets.top) reads=\(await reader.reads - reads) active=\(fixture.store.selectedChange ?? "none") error=\(fixture.store.diffError ?? "none")")
         }
     }
 
-    func selectAll() async throws {
+    func click(_ row: Int, modifiers: NSEvent.ModifierFlags = []) throws {
+        let rect = table.rect(ofRow: row)
+        let location = table.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        let down = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: location, modifierFlags: modifiers,
+            timestamp: timestamp, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        let up = try #require(NSEvent.mouseEvent(with: .leftMouseUp, location: location, modifierFlags: modifiers,
+            timestamp: timestamp + 0.01, windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 1, pressure: 0))
+        NSApp.postEvent(up, atStart: true)
+        table.mouseDown(with: down)
+    }
+
+    func sendSelectAll() throws {
+        try #require(window.makeFirstResponder(table))
+        let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+        window.sendEvent(event)
+    }
+
+    func visibleBitmap(in rect: NSRect) throws -> Data {
+        let bitmap = try #require(table.bitmapImageRepForCachingDisplay(in: rect))
+        table.cacheDisplay(in: rect, to: bitmap)
+        let pixels = try #require(bitmap.bitmapData)
+        return Data(bytes: pixels, count: bitmap.bytesPerRow * bitmap.pixelsHigh)
+    }
+
+    func selectAll(overlappingRefresh: Bool = false) async throws {
         let activeFile = fixture.store.selectedChange
         let preparedID = try #require(fixture.store.workingPreparedDiff?.id)
         let reads = await reader.reads
-        try await observe("Select All") { table.selectAll(nil) }
+        var refresh: Task<Void, Never>?
+        defer { refresh?.cancel() }
+        try await observe(overlappingRefresh ? "Select All during refresh" : "Select All") {
+            var rect = clip.bounds
+            rect.origin.y += clip.contentInsets.top
+            rect.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
+            rect = rect.intersection(table.bounds)
+            let before = try visibleBitmap(in: rect)
+            let rows = table.rows(in: rect)
+            try #require(rows.location != NSNotFound && rows.length > 0)
+            if overlappingRefresh { refresh = Task { await fixture.store.rebuildWorkingList() } }
+            let start = ContinuousClock.now
+            try sendSelectAll()
+            while start.duration(to: .now) < .seconds(3) {
+                host.layoutSubtreeIfNeeded()
+                if table.numberOfSelectedRows == paths.count,
+                   fixture.store.selectedWorkingFiles.count == paths.count,
+                   (rows.location..<NSMaxRange(rows)).allSatisfy({ table.rowView(atRow: $0, makeIfNecessary: false)?.isSelected == true }) {
+                    let painted = try visibleBitmap(in: rect)
+                    let elapsed = start.duration(to: .now)
+                    try #require(painted != before, "The visible selection bitmap did not change after the key event.")
+                    print("Working Copy Cmd+A to rendered visible selection: \(elapsed), \(paths.count) selected rows, \(rows.length) visible")
+                    return
+                }
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            Issue.record("The window key event did not render all visible highlights within 3 seconds.")
+        }
+        await refresh?.value
         #expect(table.selectedRowIndexes.count == paths.count)
         #expect(fixture.store.selectedWorkingFiles == Set(paths))
         #expect(fixture.store.selectedChange == activeFile)
@@ -385,20 +458,80 @@ import Testing
         #expect(await reader.reads == reads)
     }
 
-    try await selectAll()
-    for index in 0..<4 {
-        if index == 3 { try await selectAll() }
-        let visible = table.rows(in: clip.bounds)
-        let top = visible.location + Int(clip.contentInsets.top / table.rowHeight) + 2
-        let bottom = NSMaxRange(visible) - Int(clip.contentInsets.bottom / table.rowHeight) - 3
-        let row = index.isMultiple(of: 2) ? bottom : top
-        try #require(paths.indices.contains(row))
-        try await observe("select row \(row)") {
-            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-        }
+    func selectOne(_ row: Int) async throws {
+        try await observe("click row \(row)") { try click(row) }
+        #expect(table.selectedRowIndexes == IndexSet(integer: row))
         #expect(fixture.store.selectedWorkingFiles == [paths[row]])
         #expect(fixture.store.workingPreparedDiff?.source.contains(paths[row]) == true)
     }
+
+    let visible = table.rows(in: clip.bounds)
+    let top = visible.location + Int(clip.contentInsets.top / table.rowHeight) + 2
+    let bottom = NSMaxRange(visible) - Int(clip.contentInsets.bottom / table.rowHeight) - 3
+    try #require(paths.indices.contains(top) && paths.indices.contains(bottom) && top < bottom)
+    try await selectAll(overlappingRefresh: true)
+    try await selectOne(bottom)
+
+    let singlePreview = try #require(fixture.store.workingPreparedDiff?.id)
+    let singleReads = await reader.reads
+    try await observe("Command-click row \(top)") { try click(top, modifiers: .command) }
+    #expect(table.selectedRowIndexes == IndexSet([top, bottom]))
+    #expect(fixture.store.selectedWorkingFiles == [paths[top], paths[bottom]])
+    #expect(fixture.store.selectedChange == paths[bottom])
+    #expect(fixture.store.workingPreparedDiff?.id == singlePreview)
+    #expect(await reader.reads == singleReads)
+
+    try await selectOne(top)
+    let rangePreview = try #require(fixture.store.workingPreparedDiff?.id)
+    let rangeReads = await reader.reads
+    try await observe("Shift-click row \(bottom)") { try click(bottom, modifiers: .shift) }
+    #expect(table.selectedRowIndexes == IndexSet(integersIn: top...bottom))
+    #expect(fixture.store.selectedWorkingFiles == Set(paths[top...bottom]))
+    #expect(fixture.store.selectedChange == paths[top])
+    #expect(fixture.store.workingPreparedDiff?.id == rangePreview)
+    #expect(await reader.reads == rangeReads)
+
+    try await selectAll()
+    if ProcessInfo.processInfo.environment["GITPICO_WORKING_SELECTION_SOAK"] == "1" {
+        let initialOffset = clip.bounds.origin
+        let initialRowPosition = anchorRowPosition()
+        let trace = WorkingListViewportTrace(offset: initialOffset.y)
+        let rowTrace = WorkingListViewportTrace(offset: initialRowPosition)
+        let rowMonitor = Task { @MainActor in
+            while !Task.isCancelled {
+                rowTrace.record(anchorRowPosition())
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+        defer { rowMonitor.cancel() }
+        let postedBoundsChanges = clip.postsBoundsChangedNotifications
+        clip.postsBoundsChangedNotifications = true
+        let notification = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: clip, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { trace.record(clip.bounds.minY) }
+        }
+        defer {
+            NotificationCenter.default.removeObserver(notification)
+            clip.postsBoundsChangedNotifications = postedBoundsChanges
+        }
+        for attempt in 0..<6 {
+            try sendSelectAll()
+            if attempt.isMultiple(of: 2) { await fixture.store.rebuildWorkingList() }
+            try await Task.sleep(for: .seconds(5))
+            host.layoutSubtreeIfNeeded()
+            trace.record(clip.bounds.minY)
+            rowTrace.record(anchorRowPosition())
+            #expect(table.numberOfSelectedRows == paths.count)
+            #expect(fixture.store.selectedWorkingFiles.count == paths.count)
+        }
+        #expect(clip.bounds.origin == initialOffset)
+        #expect(trace.offsets.allSatisfy { abs($0 - initialOffset.y) <= 0.5 })
+        #expect(rowTrace.offsets.allSatisfy { abs($0 - initialRowPosition) <= 0.5 })
+        print("Working Copy 30-second selection hold: six Cmd+A events, three refreshes, viewport \(trace.offsets), anchor row \(rowTrace.offsets)")
+    }
+    try await selectOne(bottom)
+    try await selectOne(top)
     #expect(!NSApplication.shared.isActive && NSApplication.shared.windows.filter(\.isVisible).isEmpty)
 }
 
@@ -445,6 +578,26 @@ import Testing
     await fixture.store.detailTask?.value
     #expect(await reader.reads == initialReads)
     #expect(fixture.store.workingPreparedDiff?.source.contains(paths[0]) == true)
+
+    let row = table.rect(ofRow: 0)
+    let location = table.convert(NSPoint(x: row.midX, y: row.midY), to: nil)
+    let rightClick = try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: location,
+        modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+        context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+    let menu = try #require(table.menu(for: rightClick))
+    menu.update()
+    #expect(menu.items.contains { $0.title == String(localized: "Stage Selected Files") && $0.isEnabled })
+    #expect(table.numberOfSelectedRows == paths.count)
+
+    let dragItem = try #require(table.dataSource?.tableView?(table, pasteboardWriterForRow: 0) as? NSPasteboardItem)
+    let tokenData = try #require(dragItem.data(forType: NSPasteboard.PasteboardType(UTType.picoDrag.identifier)))
+    let token = try JSONDecoder().decode(PicoDragToken.self, from: tokenData)
+    guard case .workingFiles(let draggedPaths) = fixture.store.dragAction(token) else {
+        Issue.record("The native list did not create a working-files drag token.")
+        return
+    }
+    #expect(draggedPaths == paths)
+    #expect(table.dataSource?.tableView?(table, pasteboardWriterForRow: 1) == nil)
     #expect(!NSApplication.shared.isActive && NSApplication.shared.windows.filter(\.isVisible).isEmpty)
 }
 

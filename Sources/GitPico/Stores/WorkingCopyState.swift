@@ -21,7 +21,7 @@ struct WorkingFilesInput: Equatable, Sendable {
     let conflictsOnly: Bool
     let orderByStatus: Bool
 }
-struct WorkingFilesPresentation: Sendable {
+struct WorkingFilesPresentation: Equatable, Sendable {
     var files: [WorkingFileEntry] = []
     var paths: Set<String> = []
     var tree: WorkingFileTree = .empty
@@ -55,7 +55,8 @@ extension RepositoryStore {
         let value = await Task.detached(priority: .userInitiated) { WorkingFilesPresentation.make(input) }.value
         guard repositoryToken == token, workingListGeneration == generation else { return }
         guard !Task.isCancelled else { isLoadingWorkingFiles = false; return }
-        workingList = value; isLoadingWorkingFiles = false
+        if workingList != value { workingList = value }
+        isLoadingWorkingFiles = false
         reconcileWorkingSelection()
     }
     func setWorkingSelection(_ paths: Set<String>, keepingActiveFile: Bool = false) {
@@ -72,7 +73,8 @@ extension RepositoryStore {
         } else { clearBrowserSelection() }
     }
     func reconcileWorkingSelection() {
-        selectedWorkingFiles.formIntersection(workingList.paths)
+        let availableSelection = selectedWorkingFiles.intersection(workingList.paths)
+        if selectedWorkingFiles != availableSelection { selectedWorkingFiles = availableSelection }
         guard destination == .workingCopy else { return }
         if let path = selectedChange, workingList.paths.contains(path) { return }
         if let first = workingList.files.first(where: { selectedWorkingFiles.contains($0.path) }) { selectBrowserFile(first) }

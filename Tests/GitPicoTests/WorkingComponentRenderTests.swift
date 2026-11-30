@@ -43,8 +43,11 @@ import Testing
         let view = VStack(alignment: .leading, spacing: 0) {
             Text("Working Copy · File Rows").font(.system(size: 12, weight: .semibold)).padding(12)
             ForEach(files) { file in
-                WorkingFileRow(store: store, file: file).padding(.horizontal, 10).frame(height: 30)
-                    .background(store.selectedWorkingFiles.contains(file.path) ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: RoundedRectangle(cornerRadius: 4))
+                let isSelected = store.selectedWorkingFiles.contains(file.path)
+                WorkingFileRow(store: store, file: file, showsParentFolder: true, isSelected: isSelected,
+                               targetActions: WorkingSelectionActions(targets: [file]))
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(isSelected ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: RoundedRectangle(cornerRadius: 4))
             }
             Divider().padding(.top, 10)
             Text("Unified Diff · Selected Changed Line").font(.system(size: 12, weight: .semibold)).padding(12)
