@@ -58,10 +58,12 @@ extension RepositoryStore {
         workingList = value; isLoadingWorkingFiles = false
         reconcileWorkingSelection()
     }
-    func setWorkingSelection(_ paths: Set<String>) {
+    func setWorkingSelection(_ paths: Set<String>, keepingActiveFile: Bool = false) {
         let next = paths.intersection(workingList.paths)
-        let added = next.subtracting(selectedWorkingFiles)
-        selectedWorkingFiles = next
+        let previous = selectedWorkingFiles
+        if next != previous { selectedWorkingFiles = next }
+        if keepingActiveFile, let selectedChange, next.contains(selectedChange) { return }
+        let added = next.subtracting(previous)
         let path = workingList.files.first { added.contains($0.path) }?.path
             ?? (selectedChange.flatMap { next.contains($0) ? $0 : nil })
             ?? workingList.files.first { next.contains($0.path) }?.path

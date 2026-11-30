@@ -14,7 +14,17 @@ struct WorkingCopyView: View {
         let showFolderCheckboxes = !store.changes.isEmpty
         PersistentSplitView(name: "working", width: 340) {
             PinnedScrollPane { insets in
-                List(selection: Binding<Set<String>>(get: { store.selectedWorkingFiles }, set: { store.setWorkingSelection($0) })) {
+                List(selection: Binding<Set<String>>(get: { store.selectedWorkingFiles }, set: { paths in
+                    // SwiftUI sends Select All as one change to the set of visible file tags.
+                    let addsMultipleFiles = paths.count - store.selectedWorkingFiles.count > 1
+                    let selectsAllVisibleFiles = addsMultipleFiles && (preferences.workingTreeView
+                        ? treeRows.allSatisfy { row in
+                            if case .file(let file) = row.kind { return paths.contains(file.path) }
+                            return true
+                        }
+                        : paths == store.workingList.paths)
+                    store.setWorkingSelection(paths, keepingActiveFile: selectsAllVisibleFiles)
+                })) {
                     if preferences.workingTreeView {
                         ForEach(treeRows) { row in
                             switch row.kind {
@@ -57,14 +67,6 @@ struct WorkingCopyView: View {
                 WorkingListHeader(store: store)
                 if store.snapshot?.operation != RepositoryOperation.none {
                     WorkingOperationPanel(store: store, onlyConflicts: $store.workingOnlyConflicts)
-                }
-                if store.selectedWorkingFiles.count > 1 {
-                    HStack(spacing: 8) {
-                        Text("\(store.selectedWorkingFiles.count) selected").foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                        Button("Stage") { store.stageSelectedFiles() }.disabled(store.isBusy || !store.workingTargets().contains { $0.isUnstaged && !$0.isConflicted })
-                        Button("Unstage") { store.unstageSelectedFiles() }.disabled(store.isBusy || !store.workingTargets().contains { $0.isStaged && !$0.isConflicted })
-                    }.font(.system(size: 11)).controlSize(.small).padding(.horizontal, 12).frame(height: 30)
                 }
             } bottom: {
                 if store.snapshot?.operation == RepositoryOperation.none {
@@ -109,7 +111,10 @@ struct WorkingListHeader: View {
     var upstream: String? { store.snapshot?.references.first(where: \.isCurrent)?.upstream.nilIfEmpty }
     var body: some View {
         let unstagedCount = store.unstaged.count, stagedCount = store.staged.count
-        let visibleStageCount = store.visibleStageTargets.count, visibleUnstageCount = store.visibleUnstageTargets.count
+        let visibleChanges = store.visibleWorkingChanges
+        let visibleStageCount = visibleChanges.count { $0.isUnstaged && !$0.isConflicted }
+        let visibleUnstageCount = visibleChanges.count { $0.isStaged && !$0.isConflicted }
+        let selectionCount = store.selectedWorkingFiles.count
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text("Changes").font(.system(size: 13, weight: .semibold))
@@ -139,6 +144,10 @@ struct WorkingListHeader: View {
                     Toggle("Show All Files", isOn: $store.showAllFiles)
                     Toggle("Show Ignored Files", isOn: $store.showIgnoredFiles)
                     Toggle("Show Assume-Unchanged Files", isOn: $store.showAssumeUnchanged)
+                    if selectionCount > 1 {
+                        Divider()
+                        visibleStageButtons(stageCount: visibleStageCount, unstageCount: visibleUnstageCount)
+                    }
                 } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Sort and file visibility")
             }
@@ -152,19 +161,36 @@ struct WorkingListHeader: View {
                 if unstagedCount > 0 { Text("\(unstagedCount) unstaged") }
             }.font(.system(size: 11)).foregroundStyle(.secondary).truncationMode(.middle)
             HStack(spacing: 8) {
-                Button("Stage Visible · \(visibleStageCount)", action: store.stageVisibleFiles)
-                    .disabled(store.isBusy || visibleStageCount == 0)
-                    .help("Stage only changed files matching the current file filter.")
-                Button("Unstage Visible · \(visibleUnstageCount)", action: store.unstageVisibleFiles)
-                    .disabled(store.isBusy || visibleUnstageCount == 0)
-                    .help("Unstage only files matching the current file filter.")
-                Spacer(minLength: 0)
-            }.controlSize(.small)
+                if selectionCount > 1 {
+                    let targets = store.workingTargets()
+                    Button("Stage") { store.stageSelectedFiles() }
+                        .disabled(store.isBusy || !targets.contains { $0.isUnstaged && !$0.isConflicted })
+                    Button("Unstage") { store.unstageSelectedFiles() }
+                        .disabled(store.isBusy || !targets.contains { $0.isStaged && !$0.isConflicted })
+                    Spacer(minLength: 0)
+                    Text("\(selectionCount) selected").font(.system(size: 11)).foregroundStyle(.secondary)
+                } else {
+                    visibleStageButtons(stageCount: visibleStageCount, unstageCount: visibleUnstageCount)
+                    Spacer(minLength: 0)
+                }
+            }
+            .controlSize(.small)
+            // Changing selection must not change the list's top scroll inset.
+            .frame(height: 20)
             if !store.search.isEmpty {
                 SearchScopeBar(title: String(localized: "Working copy · file names"), query: store.search) { store.search = "" }
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 9)
+    }
+
+    @ViewBuilder private func visibleStageButtons(stageCount: Int, unstageCount: Int) -> some View {
+        Button("Stage Visible · \(stageCount)", action: store.stageVisibleFiles)
+            .disabled(store.isBusy || stageCount == 0)
+            .help("Stage only changed files matching the current file filter.")
+        Button("Unstage Visible · \(unstageCount)", action: store.unstageVisibleFiles)
+            .disabled(store.isBusy || unstageCount == 0)
+            .help("Unstage only files matching the current file filter.")
     }
 }
 

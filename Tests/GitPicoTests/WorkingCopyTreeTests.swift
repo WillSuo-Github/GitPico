@@ -261,6 +261,145 @@ import Testing
     @Test func treeModeRendersSelectionAndCollapseWithoutWindows() async throws {
         try await verifyTreeModeRendersSelectionAndCollapseWithoutWindows()
     }
+
+    @Test func selectingLargeChangesKeepsTheListViewportStable() async throws {
+        try await verifyLargeChangesSelection()
+    }
+}
+
+@MainActor private final class WorkingListViewportTrace {
+    private(set) var offsets: [CGFloat]
+
+    init(offset: CGFloat) { offsets = [offset] }
+
+    func record(_ offset: CGFloat) {
+        if offsets.last != offset { offsets.append(offset) }
+    }
+}
+
+@MainActor private func verifyLargeChangesSelection() async throws {
+    let reader = RecordingWorkingReader()
+    let fixture = try await WorkingAppFixture.make(reader: reader)
+    defer { fixture.clean() }
+    let previousTree = AppPreferences.shared.workingTreeView
+    AppPreferences.shared.workingTreeView = false
+    defer { AppPreferences.shared.workingTreeView = previousTree }
+
+    let root = await fixture.repository.root
+    let directory = root.appendingPathComponent("Sources/Vendor/Generated")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let paths = (0..<582).map { String(format: "Sources/Vendor/Generated/File%03d.swift", $0) }
+    let baseline = Data((0..<2_000).map { "let oldValue\($0) = [\"id\": \($0), \"type\": \"original\", \"displayName\": \"Original value in the generated registry\", \"isEnabled\": true]\n" }.joined().utf8)
+    let edited = Data((0..<2_000).map { "let newValue\($0) = [\"id\": \($0), \"type\": \"updated\", \"displayName\": \"Updated value in the generated registry\", \"isEnabled\": false]\n" }.joined().utf8)
+    for path in paths { try baseline.write(to: root.appendingPathComponent(path)) }
+    _ = try await GitProcess.run(["add", "--", "Sources"], at: root)
+    _ = try await GitProcess.run(["commit", "-m", "Add generated files"], at: root)
+    for path in paths { try edited.write(to: root.appendingPathComponent(path)) }
+    try await fixture.sync()
+
+    let window = RepositoryNativeWindow(tabID: UUID(), permitsPresentation: false)
+    window.tabbingMode = .disallowed
+    window.styleMask = [.borderless]
+    window.contentMinSize = .zero
+    window.setFrame(NSRect(x: -10000, y: -10000, width: 1200, height: 720), display: false)
+    let host = NSHostingView(rootView: WorkingCopyView(store: fixture.store).environment(\.repositoryStatusMotionEnabled, false))
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+
+    for _ in 0..<30 {
+        host.layoutSubtreeIfNeeded()
+        if findWorkingListTableView(in: host)?.numberOfRows == paths.count { break }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    let table = try #require(findWorkingListTableView(in: host))
+    let scroll = try #require(table.enclosingScrollView)
+    let clip = scroll.contentView
+    try #require(table.numberOfRows == paths.count)
+    let initialRow = 290
+    table.scrollRowToVisible(initialRow)
+    table.selectRowIndexes(IndexSet(integer: initialRow), byExtendingSelection: false)
+    await fixture.store.detailTask?.value
+    try await Task.sleep(for: .milliseconds(250))
+    host.layoutSubtreeIfNeeded()
+    #expect(fixture.store.selectedWorkingFiles == [paths[initialRow]])
+    #expect(clip.bounds.minY > 0)
+    let prepared = try #require(fixture.store.workingPreparedDiff)
+    #expect(prepared.source.utf8.count > 450_000)
+
+    func observe(_ title: String, action: () -> Void) async throws {
+        let originalY = clip.bounds.minY
+        let originalInset = clip.contentInsets.top
+        let reads = await reader.reads
+        let trace = WorkingListViewportTrace(offset: originalY)
+        let postedBoundsChanges = clip.postsBoundsChangedNotifications
+        clip.postsBoundsChangedNotifications = true
+        let notifications = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: clip, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { trace.record(clip.bounds.minY) }
+        }
+        defer {
+            NotificationCenter.default.removeObserver(notifications)
+            clip.postsBoundsChangedNotifications = postedBoundsChanges
+        }
+
+        let start = ContinuousClock.now
+        var longestGap = Duration.zero
+        let heartbeat = Task { @MainActor in
+            var previous = start
+            while !Task.isCancelled {
+                let now = ContinuousClock.now
+                longestGap = max(longestGap, previous.duration(to: now))
+                previous = now
+                try? await Task.sleep(for: .milliseconds(8))
+            }
+        }
+        defer { heartbeat.cancel() }
+        action()
+        let startLayout = ContinuousClock.now
+        host.layoutSubtreeIfNeeded()
+        let startPreview = ContinuousClock.now
+        await fixture.store.detailTask?.value
+        let preview = startPreview.duration(to: .now)
+        try await Task.sleep(for: .milliseconds(350))
+        host.layoutSubtreeIfNeeded()
+        trace.record(clip.bounds.minY)
+        #expect(trace.offsets.allSatisfy { abs($0 - originalY) <= 1 }, "The working list moved during \(title).")
+        #expect(abs(clip.contentInsets.top - originalInset) <= 1, "The working list inset changed during \(title).")
+        if ProcessInfo.processInfo.environment["GITPICO_WORKING_SELECTION_TRACE"] != nil {
+            let selectionTime = start.duration(to: startLayout)
+            let layoutTime = startLayout.duration(to: startPreview)
+            print("Working Copy large changes \(title): action=\(selectionTime) layout=\(layoutTime) preview=\(preview) mainGap=\(longestGap) viewport=\(trace.offsets) topInset=\(originalInset)→\(clip.contentInsets.top) reads=\(await reader.reads - reads) active=\(fixture.store.selectedChange ?? "none")")
+        }
+    }
+
+    func selectAll() async throws {
+        let activeFile = fixture.store.selectedChange
+        let preparedID = try #require(fixture.store.workingPreparedDiff?.id)
+        let reads = await reader.reads
+        try await observe("Select All") { table.selectAll(nil) }
+        #expect(table.selectedRowIndexes.count == paths.count)
+        #expect(fixture.store.selectedWorkingFiles == Set(paths))
+        #expect(fixture.store.selectedChange == activeFile)
+        #expect(fixture.store.workingPreparedDiff?.id == preparedID)
+        #expect(await reader.reads == reads)
+    }
+
+    try await selectAll()
+    for index in 0..<4 {
+        if index == 3 { try await selectAll() }
+        let visible = table.rows(in: clip.bounds)
+        let top = visible.location + Int(clip.contentInsets.top / table.rowHeight) + 2
+        let bottom = NSMaxRange(visible) - Int(clip.contentInsets.bottom / table.rowHeight) - 3
+        let row = index.isMultiple(of: 2) ? bottom : top
+        try #require(paths.indices.contains(row))
+        try await observe("select row \(row)") {
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
+        #expect(fixture.store.selectedWorkingFiles == [paths[row]])
+        #expect(fixture.store.workingPreparedDiff?.source.contains(paths[row]) == true)
+    }
+    #expect(!NSApplication.shared.isActive && NSApplication.shared.windows.filter(\.isVisible).isEmpty)
 }
 
 @MainActor private func verifySelectAllSelectsLargeChangeList() async throws {
@@ -302,10 +441,10 @@ import Testing
 
     #expect(table.selectedRowIndexes.count == paths.count)
     #expect(fixture.store.selectedWorkingFiles == Set(paths))
-    #expect(fixture.store.selectedChange == paths[1])
+    #expect(fixture.store.selectedChange == paths[0])
     await fixture.store.detailTask?.value
-    #expect(await reader.reads == initialReads + 1)
-    #expect(fixture.store.workingPreparedDiff?.source.contains(paths[1]) == true)
+    #expect(await reader.reads == initialReads)
+    #expect(fixture.store.workingPreparedDiff?.source.contains(paths[0]) == true)
     #expect(!NSApplication.shared.isActive && NSApplication.shared.windows.filter(\.isVisible).isEmpty)
 }
 
@@ -420,6 +559,16 @@ import Testing
     let collapsedTable = try await settle()
     #expect(collapsedTable.numberOfRows < expandedRowCount)
     #expect(collapsedTable.numberOfRows == fixture.store.visibleWorkingTreeRows.count)
+    let visiblePaths = Set(fixture.store.visibleWorkingTreeRows.compactMap { row -> String? in
+        if case .file(let file) = row.kind { return file.path }
+        return nil
+    })
+    let activePath = try #require(fixture.store.selectedChange)
+    try #require(visiblePaths.contains(activePath))
+    collapsedTable.selectAll(nil)
+    _ = try await settle()
+    #expect(fixture.store.selectedWorkingFiles == visiblePaths)
+    #expect(fixture.store.selectedChange == activePath)
 
     if let captureDir = ProcessInfo.processInfo.environment["GITPICO_WORKING_TREE_CAPTURE_DIR"] {
         let output = URL(fileURLWithPath: captureDir, isDirectory: true)
