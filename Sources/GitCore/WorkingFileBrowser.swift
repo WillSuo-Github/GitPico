@@ -46,6 +46,7 @@ extension GitRepository {
     public func previewForceAddIgnored(_ paths: [String]) async throws -> LocalChangePlan {
         let files = try await workingFiles(includeIgnored: true), chosen = paths.sorted()
         guard !chosen.isEmpty, Set(chosen).count == chosen.count, chosen.allSatisfy({ path in files.contains { $0.path == path && $0.isIgnored } }) else { throw GitFailure("Select only files that are currently ignored by Git.") }
+        guard chosen.count <= 512 else { throw GitFailure("Choose between 1 and 512 distinct file paths without case aliases.") }
         try await requireLocalChangeSupport(chosen)
         let head = try await headPosition(), index = try readLocalIndex(try await localIndexURL()), before = try localFiles(chosen)
         let directory = try makeLocalScratch(); defer { try? FileManager.default.removeItem(at: directory) }

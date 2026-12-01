@@ -40,6 +40,7 @@ extension GitRepository {
 
     public func previewPatch(_ data: Data, destination: PatchDestination, reverse: Bool = false) async throws -> LocalChangePlan {
         let paths = try await patchPaths(data)
+        guard paths.count <= 512 else { throw GitFailure("Choose between 1 and 512 distinct file paths without case aliases.") }
         try await requireLocalChangeSupport(paths, allowStructural: true)
         if destination != .index {
             let autocrlf = try await GitProcess.run(["config", "--get", "core.autocrlf"], at: root, allowed: [0, 1]).text.trimmingCharacters(in: .newlines)

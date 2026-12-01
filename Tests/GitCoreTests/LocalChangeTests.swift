@@ -13,7 +13,7 @@ import Testing
     #expect(try await f.git(["show", ":readme.txt"]).data == before)
     let reopened = try await GitRepository.open(f.url)
     #expect(try await reopened.localChangeBackups().first?.id == backup.id)
-    let journal = f.url.appendingPathComponent(".git/gitpico/local-changes/\(backup.id.uuidString).json")
+    let journal = f.url.appendingPathComponent(".git/gitpico/discard-v2/\(backup.id.uuidString).json")
     #expect((try FileManager.default.attributesOfItem(atPath: journal.path)[.posixPermissions] as? NSNumber)?.intValue == 0o600)
     try await reopened.restoreLocalChanges(backup.id)
     #expect(try String(contentsOf: f.url.appendingPathComponent("readme.txt"), encoding: .utf8) == "later\r\nno newline")
@@ -114,8 +114,11 @@ import Testing
     let plan = try await f.repo.previewDiscard(paths: ["readme.txt", "new.txt"], scope: .unstaged)
     // Simulate a process exit between two durable, per-file replacements.
     let record = LocalChangeBackup(plan)
-    try await f.repo.saveRecovery(record, name: "local-changes/\(record.id.uuidString).json")
-    try await f.repo.writeLocalFile(try #require(plan.after.first { $0.path == "readme.txt" }))
+    let storage = try await f.repo.discardStorage(plan.id)
+    try await f.repo.saveDiscardContents(plan.before, after: plan.after, in: storage.directory)
+    try await f.repo.saveLocalBackup(record)
+    storage.unlock()
+    try f.write("readme.txt", "original\n")
     let reopened = try await GitRepository.open(f.url)
     try await reopened.restoreLocalChanges(record.id)
     #expect(try String(contentsOf: f.url.appendingPathComponent("readme.txt"), encoding: .utf8) == "discard me\n")
@@ -149,4 +152,125 @@ import Testing
     let data = Data("diff --git a/folder/new.txt b/folder/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/folder/new.txt\n@@ -0,0 +1 @@\n+outside write\n".utf8)
     await #expect(throws: GitFailure.self) { try await f.repo.previewPatch(data, destination: .workingCopy) }
     #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+}
+
+@Test(arguments: [DiscardScope.unstaged, .allLocal])
+func largeDiscardUsesOneRecoverableBackup(scope: DiscardScope) async throws {
+    let f = try await Fixture.make()
+    defer { f.clean() }
+    let paths = (0..<582).map { "removed/entry-\($0).txt" }
+    try f.write(".gitattributes", "*.txt text eol=crlf\n")
+    for path in paths { try f.write(path, path + "\n") }
+    try await f.git(["add", "."])
+    try await f.git(["commit", "-m", "Files to restore"])
+    try f.write(paths[0], "staged version\r\n")
+    try await f.git(["add", "--", paths[0]])
+    try FileManager.default.removeItem(at: f.url.appendingPathComponent("removed"))
+    let initialStatus = try await f.git(["status", "--porcelain=v1", "-z"]).data
+
+    let plan = try await f.repo.previewDiscard(paths: paths, scope: scope)
+    #expect(Set(plan.paths) == Set(paths))
+    #expect(try await f.git(["status", "--porcelain=v1", "-z"]).data == initialStatus)
+    let record = try await f.repo.applyLocalChange(plan)
+    for path in paths {
+        let expected = path == paths[0] && scope == .unstaged ? "staged version" : path
+        #expect(try Data(contentsOf: f.url.appendingPathComponent(path)) == Data((expected + "\r\n").utf8))
+    }
+    let reopened = try await GitRepository.open(f.url)
+    #expect(try await reopened.localChangeBackups().map(\.id) == [record.id])
+    try await reopened.restoreLocalChanges(record.id)
+    #expect(try await f.git(["status", "--porcelain=v1", "-z"]).data == initialStatus)
+    #expect(try await f.git(["show", ":" + paths[0]]).text == "staged version\n")
+}
+
+@Test func discardLargeFilesAndUntrackedBytesSurvivesReopen() async throws {
+    let f = try await Fixture.make()
+    defer { f.clean() }
+    let files = ["tracked.bin", "other.bin", "untracked.bin", "link"]
+    let tracked = Data(repeating: 65, count: 24 * 1024 * 1024)
+    let edits = Data(repeating: 66, count: 21 * 1024 * 1024)
+    for path in files.prefix(2) { try tracked.write(to: f.url.appendingPathComponent(path)) }
+    try FileManager.default.createSymbolicLink(atPath: f.url.appendingPathComponent("link").path, withDestinationPath: "tracked.bin")
+    try await f.git(["add", "."])
+    try await f.git(["commit", "-m", "Large binary files and a tracked link"])
+    try FileManager.default.removeItem(at: f.url.appendingPathComponent("other.bin"))
+    try FileManager.default.removeItem(at: f.url.appendingPathComponent("link"))
+    for path in ["tracked.bin", "untracked.bin"] { try edits.write(to: f.url.appendingPathComponent(path)) }
+
+    let plan = try await f.repo.previewDiscard(paths: files, scope: .unstaged)
+    let backup = try await f.repo.applyLocalChange(plan)
+    let folder = f.url.appendingPathComponent(".git/gitpico/discard-v2")
+    #expect(try Data(contentsOf: folder.appendingPathComponent(backup.id.uuidString + ".json")).count < 64 * 1024)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent(backup.id.uuidString).path).count == 1)
+    #expect(try await f.git(["status", "--porcelain"]).data.isEmpty)
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: f.url.appendingPathComponent("link").path) == "tracked.bin")
+
+    let reopened = try await GitRepository.open(f.url)
+    try await reopened.restoreLocalChanges(backup.id)
+    for path in ["tracked.bin", "untracked.bin"] { #expect(try Data(contentsOf: f.url.appendingPathComponent(path)) == edits) }
+    #expect(try await f.git(["ls-files", "--deleted", "-z"]).data == Data("link\0other.bin\0".utf8))
+}
+
+@Test func corruptDiscardPayloadStopsRestoreBeforeAnyFileChanges() async throws {
+    let f = try await Fixture.make()
+    defer { f.clean() }
+    try f.write("readme.txt", "local edit")
+    try f.write("untracked", "local new file")
+    let plan = try await f.repo.previewDiscard(paths: ["readme.txt", "untracked"], scope: .unstaged)
+    let record = try await f.repo.applyLocalChange(plan)
+    let digest = try #require(plan.before.last?.digest)
+    try Data("corrupt".utf8).write(to: f.url.appendingPathComponent(".git/gitpico/discard-v2/" + record.id.uuidString + "/" + digest))
+    await #expect(throws: GitFailure.self) { try await f.repo.restoreLocalChanges(record.id) }
+    #expect(try await f.git(["status", "--porcelain"]).data.isEmpty)
+    #expect(try await f.repo.localChangeBackups().first?.state == "applied")
+}
+
+@Test func invalidPreparedDiscardContentsLeaveWorktreeAndIndexUntouched() async throws {
+    let f = try await Fixture.make()
+    defer { f.clean() }
+    try f.write("readme.txt", "edited")
+    let plan = try await f.repo.previewDiscard(paths: ["readme.txt"], scope: .allLocal)
+    let workspace = try #require(plan.discardWorkspace)
+    try Data("wrong checkout bytes".utf8).write(to: workspace.checkout.appendingPathComponent("readme.txt"))
+    let index = try await f.git(["ls-files", "--stage"]).data
+    await #expect(throws: GitFailure.self) { try await f.repo.applyLocalChange(plan) }
+    #expect(try await f.git(["ls-files", "--stage"]).data == index)
+    #expect(try String(contentsOf: f.url.appendingPathComponent("readme.txt"), encoding: .utf8) == "edited")
+    #expect(try await f.repo.localChangeBackups().isEmpty)
+}
+
+@Test func originalInlineDiscardJournalCanStillRestore() async throws {
+    let f = try await Fixture.make()
+    defer { f.clean() }
+    let path = "readme.txt"
+    let after = try await f.repo.localFiles([path])
+    let before = LocalFileState(path: path, data: Data("legacy working bytes".utf8), permissions: after[0].permissions)
+    let index = try Data(contentsOf: f.url.appendingPathComponent(".git/index"))
+    let plan = LocalChangePlan(id: UUID(), title: "Discard Unstaged Changes", paths: [path], preview: path,
+                               repository: await f.repo.root.path, head: try await f.repo.headPosition(), beforeIndex: index, afterIndex: index,
+                               before: [before], after: after)
+    var record = LocalChangeBackup(plan)
+    record.mark("applied")
+    try await f.repo.saveRecovery(record, name: "local-changes/\(record.id.uuidString).json")
+    let reopened = try await GitRepository.open(f.url)
+    #expect(try await reopened.localChangeBackups().map(\.id) == [record.id])
+    try await reopened.restoreLocalChanges(record.id)
+    #expect(try Data(contentsOf: f.url.appendingPathComponent(path)) == before.data)
+}
+
+@Test func partiallyRestoredDiscardCanResumeAfterReopen() async throws {
+    let f = try await Fixture.make()
+    defer { f.clean() }
+    try f.write("readme.txt", "unsaved work")
+    try f.write("untracked", "more work")
+    let plan = try await f.repo.previewDiscard(paths: ["readme.txt", "untracked"], scope: .unstaged)
+    var record = try await f.repo.applyLocalChange(plan)
+    record.mark("restoring")
+    try await f.repo.saveLocalBackup(record)
+    try f.write("readme.txt", "unsaved work")
+    let reopened = try await GitRepository.open(f.url)
+    try await reopened.restoreLocalChanges(record.id)
+    #expect(try String(contentsOf: f.url.appendingPathComponent("readme.txt"), encoding: .utf8) == "unsaved work")
+    #expect(try String(contentsOf: f.url.appendingPathComponent("untracked"), encoding: .utf8) == "more work")
+    #expect(try await reopened.localChangeBackups().first?.state == "restored")
 }

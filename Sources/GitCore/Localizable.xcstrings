@@ -33876,6 +33876,232 @@
         }
       }
     },
+    "Choose distinct file paths without case aliases." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختر مسارات ملفات مختلفة حتى عند تجاهل حالة الأحرف."
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tria camins de fitxer diferents fins i tot si s’ignoren les majúscules i minúscules."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyberte cesty k souborům, které se liší i bez rozlišení velikosti písmen."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vælg filstier, der også er forskellige, når store og små bogstaver behandles ens."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle Dateipfade, die sich auch ohne Beachtung der Groß- und Kleinschreibung unterscheiden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιλέξτε διαδρομές αρχείων που διαφέρουν ακόμη και χωρίς διάκριση πεζών και κεφαλαίων."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige rutas de archivo distintas incluso al ignorar las mayúsculas y minúsculas."
+          }
+        },
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige rutas de archivo distintas incluso al ignorar las mayúsculas y minúsculas."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valitse tiedostopolut, jotka eroavat toisistaan myös kirjainkoosta riippumatta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez des chemins de fichiers distincts même lorsque la casse est ignorée."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez des chemins de fichiers distincts même lorsque la casse est ignorée."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יש לבחור נתיבי קבצים שונים גם כאשר מתעלמים מההבדל בין אותיות גדולות לקטנות."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऐसे अलग-अलग फ़ाइल पथ चुनें जो बड़े और छोटे अक्षरों का अंतर अनदेखा करने पर भी अलग हों।"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odaberite putanje datoteka koje se razlikuju i kada se zanemari veličina slova."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Válasszon olyan fájlútvonalakat, amelyek a kis- és nagybetűktől függetlenül is különböznek."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih jalur file yang tetap berbeda jika perbedaan huruf besar dan kecil diabaikan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli percorsi di file distinti anche ignorando maiuscole e minuscole."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大文字と小文字を区別しなくても異なるファイルパスを選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대소문자를 구분하지 않아도 서로 다른 파일 경로를 선택하세요."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih laluan fail yang masih berbeza apabila huruf besar dan kecil diabaikan."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies bestandspaden die ook zonder onderscheid tussen hoofdletters en kleine letters verschillen."
+          }
+        },
+        "no" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg filstier som er forskjellige selv når store og små bokstaver behandles likt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wybierz ścieżki plików, które różnią się również po pominięciu wielkości liter."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha caminhos de arquivo distintos mesmo quando a diferença entre maiúsculas e minúsculas é ignorada."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha caminhos de ficheiros distintos mesmo quando se ignora a diferença entre maiúsculas e minúsculas."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alegeți căi de fișiere distincte chiar și atunci când se ignoră diferența dintre majuscule și minuscule."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите пути к файлам, которые различаются даже без учёта регистра."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyberte cesty k súborom, ktoré sa líšia aj bez rozlišovania veľkosti písmen."
+          }
+        },
+        "sl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izberite poti datotek, ki se razlikujejo tudi ne glede na velikost črk."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Välj filsökvägar som är olika även när skiftläge ignoreras."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เลือกเส้นทางไฟล์ที่แตกต่างกันแม้ไม่แยกตัวพิมพ์เล็กและตัวพิมพ์ใหญ่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Büyük ve küçük harf ayrımı yapılmadığında da farklı olan dosya yollarını seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть шляхи до файлів, які різняться навіть без урахування регістру."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn các đường dẫn tệp vẫn khác nhau khi bỏ qua chữ hoa và chữ thường."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择忽略大小写后仍不重复的文件路径。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請選擇忽略大小寫後仍不重複的檔案路徑。"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請選擇忽略大小寫後仍不重複的檔案路徑。"
+          }
+        }
+      }
+    },
     "Choose files from this stash." : {
       "localizations" : {
         "ar" : {

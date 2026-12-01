@@ -12,6 +12,7 @@ struct LocalFileState: Codable, Equatable, Sendable {
     let permissions: Int?
     var symbolicLink: String? = nil
     var directory: Bool? = nil
+    var digest: String? = nil
 }
 
 public struct LocalChangePlan: Sendable, Identifiable {
@@ -25,6 +26,7 @@ public struct LocalChangePlan: Sendable, Identifiable {
     let afterIndex: Data?
     let before: [LocalFileState]
     let after: [LocalFileState]
+    var discardWorkspace: DiscardWorkspace? = nil
 }
 
 public struct LocalChangeBackup: Codable, Sendable, Identifiable {
@@ -40,7 +42,10 @@ public struct LocalChangeBackup: Codable, Sendable, Identifiable {
     let before: [LocalFileState]
     let after: [LocalFileState]
 
+    let diskBacked: Bool?
+
     init(_ plan: LocalChangePlan) {
+        diskBacked = plan.discardWorkspace == nil ? nil : true
         id = plan.id; title = plan.title; date = Date(); state = "prepared"
         repository = plan.repository; head = plan.head
         beforeIndex = plan.beforeIndex; afterIndex = plan.afterIndex
@@ -94,7 +99,7 @@ extension GitRepository {
         return url
     }
 
-    func localFiles(_ paths: [String], in directory: URL? = nil) throws -> [LocalFileState] {
+    func localFiles(_ paths: [String], in directory: URL? = nil, fingerprints: Bool = false) throws -> [LocalFileState] {
         var total = 0
         return try paths.map { path in
             let url = try validateLocalPath(path, in: directory, allowLeafLink: true)
@@ -111,6 +116,9 @@ extension GitRepository {
                   (attributes[.referenceCount] as? NSNumber)?.intValue ?? 1 <= 1 else {
                 throw GitFailure("Local change recovery supports regular files, not directories, links or submodules: \(path)")
             }
+            if fingerprints {
+                return LocalFileState(path: path, data: nil, permissions: (attributes[.posixPermissions] as? NSNumber)?.intValue, digest: try streamDiscardFile(url))
+            }
             let size = (attributes[.size] as? NSNumber)?.intValue ?? Int.max
             guard size <= 16 * 1024 * 1024, total <= 32 * 1024 * 1024 - size else {
                 throw GitFailure("Recovery is limited to 16 MB per file and 32 MB per selection. Narrow the selection.")
@@ -121,6 +129,7 @@ extension GitRepository {
     }
 
     func writeLocalFile(_ state: LocalFileState, in directory: URL? = nil) throws {
+        guard state.digest == nil else { throw GitFailure("Invalid local recovery file records.") }
         let url = try validateLocalPath(state.path, in: directory, allowLeafLink: true)
         guard state.directory != true, try localAttributes(url)?[.type] as? FileAttributeType != .typeDirectory else { throw GitFailure("Patch and recovery operations preserve submodule directories. Update them separately.") }
         if let target = state.symbolicLink {
@@ -145,22 +154,51 @@ extension GitRepository {
         } else if try localAttributes(url) != nil { try FileManager.default.removeItem(at: url) }
     }
 
-    func validateLocalStates(_ before: [LocalFileState], _ after: [LocalFileState]) throws {
-        guard !before.isEmpty, before.count <= 512, before.map(\.path) == after.map(\.path), Set(before.map(\.path)).count == before.count else {
+    func validateLocalStates(_ before: [LocalFileState], _ after: [LocalFileState], diskBacked: Bool = false) throws {
+        guard !before.isEmpty, before.map(\.path) == after.map(\.path), Set(before.map(\.path)).count == before.count else {
             throw GitFailure("Invalid local recovery file records.")
         }
         for states in [before, after] {
             guard states.allSatisfy({ state in
                 (state.symbolicLink == nil || (state.data == nil && state.directory != true && !state.symbolicLink!.isEmpty && state.symbolicLink!.utf8.count <= 4096 && !state.symbolicLink!.utf8.contains(0))) && (state.directory != true || (state.data == nil && state.symbolicLink == nil))
             }) else { throw GitFailure("Invalid structural recovery state.") }
+            if diskBacked {
+                guard states.allSatisfy({ state in
+                    guard state.data == nil, state.directory != true else { return false }
+                    guard let digest = state.digest else { return state.permissions == nil }
+                    return digest.utf8.count == 64 && digest.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+                        && state.symbolicLink == nil && (0...0o7777).contains(state.permissions ?? -1)
+                }) else { throw GitFailure("Invalid local recovery file records.") }
+                continue
+            }
+            guard states.allSatisfy({ $0.digest == nil }) else { throw GitFailure("Invalid local recovery file records.") }
             guard states.allSatisfy({ ($0.data?.count ?? 0) <= 16 * 1024 * 1024 }),
                   states.reduce(0, { $0 + ($1.data?.count ?? 0) }) <= 32 * 1024 * 1024 else { throw GitFailure("Recovery exceeds the 16 MB file or 32 MB selection limit.") }
         }
     }
 
-    func requireLocalChangeSupport(_ paths: [String], allowStructural: Bool = false) async throws {
-        guard !paths.isEmpty, paths.count <= 512, Set(paths.map { $0.precomposedStringWithCanonicalMapping.lowercased() }).count == paths.count else {
-            throw GitFailure("Choose between 1 and 512 distinct file paths without case aliases.")
+    // Bound both argument bytes and the number of files materialized per Git invocation.
+    private func localPathBatches(_ paths: [String]) -> [ArraySlice<String>] {
+        var batches: [ArraySlice<String>] = []
+        var start = 0
+        var bytes = 0
+        for (index, path) in paths.enumerated() {
+            let cost = path.utf8.count + 1
+            if index > start && (index - start >= 64 || bytes + cost > 32 * 1024) {
+                batches.append(paths[start..<index])
+                start = index
+                bytes = 0
+            }
+            bytes += cost
+        }
+        if start < paths.count { batches.append(paths[start...]) }
+        return batches
+    }
+
+    func requireLocalChangeSupport(_ paths: [String], allowStructural: Bool = false, allowDeletedLinks: Bool = false) async throws {
+        let names = Set(paths.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
+        guard !paths.isEmpty, names.count == paths.count else {
+            throw GitFailure("Choose distinct file paths without case aliases.")
         }
         try await requireIdleManagement()
         for path in paths {
@@ -168,18 +206,23 @@ extension GitRepository {
             if !allowStructural, let attributes = try localAttributes(url) {
                 guard attributes[.type] as? FileAttributeType == .typeRegular else { throw GitFailure("Choose regular files for this operation: \(path)") }
             }
-            guard !paths.contains(where: { $0 != path && $0.hasPrefix(path + "/") }) else { throw GitFailure("Select paths without nested destinations for patch/recovery operations.") }
+            let folded = path.precomposedStringWithCanonicalMapping.lowercased()
+            for separator in folded.indices where folded[separator] == "/" {
+                guard !names.contains(String(folded[..<separator])) else { throw GitFailure("Select paths without nested destinations for patch/recovery operations.") }
+            }
         }
         let shared = try await GitProcess.run(["rev-parse", "--shared-index-path"], at: root).text.trimmingCharacters(in: .newlines)
         guard shared.isEmpty else { throw GitFailure("Disable the split index before using local change recovery.") }
         let sparse = try await GitProcess.run(["config", "--bool", "core.sparseCheckout"], at: root, allowed: [0, 1])
         guard sparse.text.trimmingCharacters(in: .newlines) != "true" else { throw GitFailure("Expand the sparse checkout before discarding or importing patches.") }
-        let entries = try await GitProcess.run(["ls-files", "--stage", "-z", "--"] + paths, at: root).text.components(separatedBy: "\0")
-        guard !entries.contains(where: { (!allowStructural && ($0.hasPrefix("120000 ") || $0.hasPrefix("160000 "))) || (!$0.isEmpty && !$0.components(separatedBy: "\t")[0].hasSuffix(" 0")) }) else {
-            throw GitFailure("Resolve conflicts and handle symbolic links or submodules with Git before continuing.")
+        for batch in localPathBatches(paths) {
+            let entries = try await GitProcess.run(["ls-files", "--stage", "-z", "--"] + batch, at: root).text.components(separatedBy: "\0")
+            guard !entries.contains(where: { (!allowStructural && ((!allowDeletedLinks && $0.hasPrefix("120000 ")) || $0.hasPrefix("160000 "))) || (!$0.isEmpty && !$0.components(separatedBy: "\t")[0].hasSuffix(" 0")) }) else {
+                throw GitFailure("Resolve conflicts and handle symbolic links or submodules with Git before continuing.")
+            }
+            let flags = try await GitProcess.run(["ls-files", "-v", "-z", "--"] + batch, at: root).data.split(separator: 0)
+            guard flags.allSatisfy({ $0.first == UInt8(ascii: "H") }) else { throw GitFailure("Clear skip-worktree and assume-unchanged flags before continuing.") }
         }
-        let flags = try await GitProcess.run(["ls-files", "-v", "-z", "--"] + paths, at: root).data.split(separator: 0)
-        guard flags.allSatisfy({ $0.first == UInt8(ascii: "H") }) else { throw GitFailure("Clear skip-worktree and assume-unchanged flags before continuing.") }
     }
 
     func scratchIndex(_ data: Data?, in directory: URL) async throws -> URL {
@@ -193,40 +236,70 @@ extension GitRepository {
 
     public func previewDiscard(paths selected: [String], scope: DiscardScope) async throws -> LocalChangePlan {
         let changes = GitParser.status(try await GitProcess.run(["status", "--porcelain=v1", "-z", "--untracked-files=all"], at: root).data)
-        guard !selected.isEmpty, selected.allSatisfy({ path in changes.contains { $0.path == path && !$0.isConflicted } }) else {
+        let selection = Set(selected)
+        let selectedChanges = changes.filter { selection.contains($0.path) }
+        guard !selection.isEmpty, selection == Set(selectedChanges.map(\.path)), !selectedChanges.contains(where: \.isConflicted) else {
             throw GitFailure("The selection changed. Refresh and select changed files again.")
         }
-        let selectedChanges = changes.filter { selected.contains($0.path) }
         let paths = Array(Set(selectedChanges.flatMap { [$0.path, scope == .allLocal ? $0.originalPath : nil].compactMap { $0 } })).sorted()
-        try await requireLocalChangeSupport(paths)
-        let head = try await headPosition(), index = try readLocalIndex(try await localIndexURL()), before = try localFiles(paths)
-        let directory = try makeLocalScratch(); defer { try? FileManager.default.removeItem(at: directory) }
+        try await requireLocalChangeSupport(paths, allowDeletedLinks: true)
+        let head = try await headPosition(), index = try readLocalIndex(try await localIndexURL()), before = try localFiles(paths, fingerprints: true)
+        let workspace = try DiscardWorkspace(directory: makeLocalScratch())
+        let directory = workspace.directory
         let temporaryIndex = try await scratchIndex(index, in: directory)
+        let batches = localPathBatches(paths)
         if scope == .allLocal {
-            if let hash = head.hash {
-                let tracked = try await GitProcess.run(["ls-files", "-z", "--"] + paths, at: root, indexFile: temporaryIndex).text.components(separatedBy: "\0")
-                let committed = try await GitProcess.run(["ls-tree", "-r", "--name-only", "-z", hash, "--"] + paths, at: root).text.components(separatedBy: "\0")
-                let known = paths.filter { tracked.contains($0) || committed.contains($0) }
-                if !known.isEmpty { _ = try await GitProcess.run(["restore", "--source=" + hash, "--staged", "--"] + known, at: root, indexFile: temporaryIndex) }
-            } else {
-                let zero = String(repeating: "0", count: head.hash?.count ?? 40)
-                let input = Data(paths.map { "0 \(zero)\t\($0)\0" }.joined().utf8)
-                _ = try await GitProcess.run(["update-index", "-z", "--index-info"], at: root, input: input, indexFile: temporaryIndex)
+            for batch in batches {
+                try Task.checkCancellation()
+                if let hash = head.hash {
+                    let tracked = try await GitProcess.run(["ls-files", "-z", "--"] + batch, at: root, indexFile: temporaryIndex)
+                    let committed = try await GitProcess.run(["ls-tree", "-r", "--name-only", "-z", hash, "--"] + batch, at: root)
+                    let knownPaths = Set(tracked.text.components(separatedBy: "\0") + committed.text.components(separatedBy: "\0"))
+                    let known = batch.filter { knownPaths.contains($0) }
+                    if !known.isEmpty { _ = try await GitProcess.run(["restore", "--source=" + hash, "--staged", "--"] + known, at: root, indexFile: temporaryIndex) }
+                } else {
+                    let input = Data((batch.joined(separator: "\0") + "\0").utf8)
+                    _ = try await GitProcess.run(["update-index", "--force-remove", "-z", "--stdin"], at: root, input: input, indexFile: temporaryIndex)
+                }
             }
         }
-        let entries = try await GitProcess.run(["ls-files", "--stage", "-z", "--"] + paths, at: root, indexFile: temporaryIndex).text.components(separatedBy: "\0")
         var after: [LocalFileState] = []
-        for path in paths {
-            if let entry = entries.first(where: { $0.hasSuffix("\t" + path) }) {
-                let header = entry.prefix { $0 != "\t" }.split(separator: " ")
-                guard header.count == 3, ["100644", "100755"].contains(String(header[0])) else { throw GitFailure("The target is not a regular file: \(path)") }
-                let data = try await GitProcess.run(["cat-file", "--filters", "--path=" + path, String(header[1])], at: root, indexFile: temporaryIndex).data
-                after.append(LocalFileState(path: path, data: data, permissions: ((before.first { $0.path == path }?.permissions ?? 0o644) & ~0o111) | (header[0] == "100755" ? 0o111 : 0)))
-            } else { after.append(LocalFileState(path: path, data: nil, permissions: nil)) }
+        for batch in batches {
+            try Task.checkCancellation()
+            let target = try await discardTargetFiles(before[batch.indices], index: temporaryIndex, checkout: workspace.checkout)
+            after.append(contentsOf: target)
         }
         let afterIndex = scope == .allLocal ? try readLocalIndex(temporaryIndex) : index
         guard before != after || index != afterIndex else { throw GitFailure("There are no changes in the selected scope.") }
-        return LocalChangePlan(id: UUID(), title: scope == .unstaged ? localized("Discard Unstaged Changes") : localized("Discard Local Changes"), paths: paths, preview: paths.joined(separator: "\n"), repository: root.path, head: head, beforeIndex: index, afterIndex: afterIndex, before: before, after: after)
+        return LocalChangePlan(id: UUID(), title: scope == .unstaged ? localized("Discard Unstaged Changes") : localized("Discard Local Changes"), paths: paths, preview: paths.joined(separator: "\n"), repository: root.path, head: head, beforeIndex: index, afterIndex: afterIndex, before: before, after: after, discardWorkspace: workspace)
+    }
+
+    private func discardTargetFiles(_ files: ArraySlice<LocalFileState>, index: URL, checkout: URL) async throws -> [LocalFileState] {
+        let paths = files.map(\.path)
+        let entries = try await GitProcess.run(["ls-files", "--stage", "-z", "--"] + paths, at: root, indexFile: index)
+        var modes: [String: Substring] = [:]
+        for entry in entries.text.split(separator: "\0") {
+            let fields = entry.split(separator: "\t", maxSplits: 1)
+            guard fields.count == 2, let mode = fields[0].split(separator: " ").first else { throw GitFailure("Invalid local recovery file records.") }
+            let path = String(fields[1])
+            guard ["100644", "100755", "120000"].contains(mode) else { throw GitFailure("The target is not a regular file: \(path)") }
+            modes[path] = mode
+        }
+        let tracked = paths.filter { modes[$0] != nil }
+        // Checkout into private scratch space so Git applies the same smudge and EOL
+        // filters as a worktree checkout. The real index and files are untouched.
+        if !tracked.isEmpty {
+            let input = Data((tracked.joined(separator: "\0") + "\0").utf8)
+            _ = try await GitProcess.run(["checkout-index", "--prefix=" + checkout.path + "/", "-z", "--stdin"], at: root, timeout: nil, input: input, indexFile: index, cancellable: true)
+        }
+        let contents = try localFiles(paths, in: checkout, fingerprints: true)
+        return try zip(files, contents).map { file, target in
+            guard let mode = modes[file.path] else { return LocalFileState(path: file.path, data: nil, permissions: nil) }
+            if mode == "120000", target.symbolicLink != nil { return target }
+            guard let digest = target.digest else { throw GitFailure("The target is not a regular file: \(file.path)") }
+            let permissions = ((file.permissions ?? 0o644) & ~0o111) | (mode == "100755" ? 0o111 : 0)
+            return LocalFileState(path: file.path, data: nil, permissions: permissions, digest: digest)
+        }
     }
 
     func makeLocalScratch() throws -> URL {
@@ -243,59 +316,90 @@ extension GitRepository {
     }
 
     func saveLocalBackup(_ record: LocalChangeBackup) async throws {
-        let url = try await gitPicoURL("local-changes/\(record.id.uuidString).json")
+        let folder = record.diskBacked == true ? "discard-v2" : "local-changes"
+        let url = try await gitPicoURL("\(folder)/\(record.id.uuidString).json")
         let directory = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         let temporary = directory.appendingPathComponent(".pending-" + UUID().uuidString)
         let descriptor = Darwin.open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
-        guard descriptor >= 0 else { throw GitFailure("Unable to save the local change backup.") }
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close(); try? FileManager.default.removeItem(at: temporary) }
         try handle.write(contentsOf: JSONEncoder().encode(record)); try handle.synchronize()
-        guard Darwin.rename(temporary.path, url.path) == 0 else { throw GitFailure("Unable to install the local change backup.") }
+        guard Darwin.rename(temporary.path, url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 
     /// The backup is durable before any worktree or real-index write.
     @discardableResult public func applyLocalChange(_ plan: LocalChangePlan) async throws -> LocalChangeBackup {
         guard plan.repository == root.path, try await headPosition() == plan.head else { throw GitFailure("The repository or HEAD changed. Reopen the preview.") }
-        try validateLocalStates(plan.before, plan.after)
+        let workspace = plan.discardWorkspace
+        try validateLocalStates(plan.before, plan.after, diskBacked: workspace != nil)
         guard plan.paths == plan.before.map(\.path) else { throw GitFailure("Invalid local change plan.") }
         try await requireLocalChangeSupport(plan.paths, allowStructural: true)
         let indexURL = try await localIndexURL()
-        guard try readLocalIndex(indexURL) == plan.beforeIndex, try localFiles(plan.paths) == plan.before else {
+        guard try readLocalIndex(indexURL) == plan.beforeIndex, try localFiles(plan.paths, fingerprints: workspace != nil) == plan.before else {
             throw GitFailure("Files or staging changed after the preview. Reopen it before continuing.")
         }
+        let storage = workspace == nil ? nil : try await discardStorage(plan.id)
+        defer { storage?.unlock() }
+        if let storage, FileManager.default.fileExists(atPath: storage.journal.path) {
+            throw GitFailure("The selection changed. Refresh and select changed files again.")
+        }
+        var journalSaved = false
+        defer {
+            if !journalSaved { storage?.removeUnpublishedContents(plan.before) }
+        }
+        let replacements = try workspace.map { workspace in
+            try prepareDiscardReplacements(before: plan.before, after: plan.after, sources: workspace.checkout, restoring: false)
+        }
+        if let storage { try saveDiscardContents(plan.before, after: plan.after, in: storage.directory) }
         try await pinLocalIndex(plan.beforeIndex, id: plan.id, side: "before")
         try await pinLocalIndex(plan.afterIndex, id: plan.id, side: "after")
         var record = LocalChangeBackup(plan)
-        try await saveLocalBackup(record)
-        guard try await headPosition() == plan.head, try await currentOperation() == .none else { throw GitFailure("HEAD or the Git operation changed. No local changes were written.") }
-        try commitLocalFiles(before: plan.before, after: plan.after, indexURL: indexURL, beforeIndex: plan.beforeIndex, afterIndex: plan.afterIndex)
+        try await commitLocalFiles(before: plan.before, after: plan.after, indexURL: indexURL, beforeIndex: plan.beforeIndex, afterIndex: plan.afterIndex, replacements: replacements) {
+            guard try await self.headPosition() == plan.head, try await self.currentOperation() == .none else { throw GitFailure("HEAD or the Git operation changed. No local changes were written.") }
+            try await self.saveLocalBackup(record)
+            journalSaved = true
+        }
         record.mark("applied")
         try await saveLocalBackup(record)
         return record
     }
 
-    func commitLocalFiles(before: [LocalFileState], after: [LocalFileState], indexURL: URL, beforeIndex: Data?, afterIndex: Data?) throws {
+    func commitLocalFiles(before: [LocalFileState], after: [LocalFileState], indexURL: URL, beforeIndex: Data?, afterIndex: Data?, replacements: DiscardReplacements?, beforeWriting: () async throws -> Void) async throws {
         let lockURL = URL(fileURLWithPath: indexURL.path + ".lock")
         let descriptor = Darwin.open(lockURL.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
-        guard descriptor >= 0 else { throw GitFailure("Git's index is locked. Wait for the other Git operation and retry.") }
+        guard descriptor >= 0 else {
+            if errno == EEXIST { throw GitFailure("Git's index is locked. Wait for the other Git operation and retry.") }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
         var ownsLock = true
         defer { Darwin.close(descriptor); if ownsLock { try? FileManager.default.removeItem(at: lockURL) } }
-        guard try readLocalIndex(indexURL) == beforeIndex, try localFiles(before.map(\.path)) == before else {
+        guard try readLocalIndex(indexURL) == beforeIndex, try localFiles(before.map(\.path), fingerprints: replacements != nil) == before else {
             throw GitFailure("Files or staging changed. No local changes were written.")
         }
+        if beforeIndex != afterIndex, let afterIndex {
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
+            try handle.write(contentsOf: afterIndex)
+            try handle.synchronize()
+        }
+        func replace(_ old: LocalFileState, with new: LocalFileState) throws {
+            if let replacements {
+                try replacements.exchange(at: validateLocalPath(old.path, allowLeafLink: true), from: old, to: new)
+            } else {
+                try writeLocalFile(new)
+            }
+        }
+        try await beforeWriting()
         var written: [Int] = []
         do {
             for index in after.indices where before[index] != after[index] {
-                guard try localFiles([before[index].path]).first == before[index] else { throw GitFailure("A file changed during the operation. Recovery was retained.") }
-                try writeLocalFile(after[index]); written.append(index)
+                guard try localFiles([before[index].path], fingerprints: replacements != nil).first == before[index] else { throw GitFailure("A file changed during the operation. Recovery was retained.") }
+                try replace(before[index], with: after[index]); written.append(index)
             }
             if beforeIndex != afterIndex {
-                if let afterIndex {
-                    let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
-                    try handle.write(contentsOf: afterIndex); try handle.synchronize()
+                if afterIndex != nil {
                     guard Darwin.rename(lockURL.path, indexURL.path) == 0 else { throw GitFailure("Unable to install the updated index. Recovery was retained.") }
                     ownsLock = false
                 } else { try FileManager.default.removeItem(at: indexURL) }
@@ -303,21 +407,24 @@ extension GitRepository {
         } catch {
             for index in written.reversed() {
                 // Never roll back a new external edit.
-                if (try? localFiles([after[index].path]).first) == after[index] { try? writeLocalFile(before[index]) }
+                if (try? localFiles([after[index].path], fingerprints: replacements != nil).first) == after[index] { try? replace(after[index], with: before[index]) }
             }
             throw error
         }
     }
 
     public func localChangeBackups() async throws -> [LocalChangeBackup] {
-        let directory = try await gitPicoURL("local-changes")
-        guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
-        let urls = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).filter { $0.pathExtension == "json" }
         var records: [LocalChangeBackup] = []
-        for url in urls {
-            guard let value = try await self.loadRecovery(LocalChangeBackup.self, name: "local-changes/" + url.lastPathComponent), value.repository == self.root.path else { throw GitFailure("An invalid local recovery record was found.") }
-            try validateLocalStates(value.before, value.after)
-            records.append(value)
+        for folder in ["local-changes", "discard-v2"] {
+            let directory = try await gitPicoURL(folder)
+            guard FileManager.default.fileExists(atPath: directory.path) else { continue }
+            let urls = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            for url in urls where url.pathExtension == "json" {
+                guard let value = try await loadRecovery(LocalChangeBackup.self, name: folder + "/" + url.lastPathComponent),
+                      value.repository == root.path, (value.diskBacked == true) == (folder == "discard-v2") else { throw GitFailure("An invalid local recovery record was found.") }
+                try validateLocalStates(value.before, value.after, diskBacked: value.diskBacked == true)
+                records.append(value)
+            }
         }
         return records.sorted { $0.date > $1.date }
     }
@@ -344,26 +451,41 @@ extension GitRepository {
     }
 
     public func restoreLocalChanges(_ id: UUID) async throws {
-        guard var record = try await loadRecovery(LocalChangeBackup.self, name: "local-changes/\(id.uuidString).json"), record.id == id, record.repository == root.path, record.state != "restored" else {
+        let newJournal = try await gitPicoURL("discard-v2/\(id.uuidString).json")
+        let streamed = FileManager.default.fileExists(atPath: newJournal.path)
+        let storage = streamed ? try await discardStorage(id) : nil
+        defer { storage?.unlock() }
+        let folder = streamed ? "discard-v2" : "local-changes"
+        guard var record = try await loadRecovery(LocalChangeBackup.self, name: "\(folder)/\(id.uuidString).json"), (record.diskBacked == true) == streamed, record.id == id, record.repository == root.path, record.state != "restored" else {
             throw GitFailure("The recovery record is missing or already restored.")
         }
-        try validateLocalStates(record.before, record.after)
-        guard ["prepared", "applied"].contains(record.state) else { throw GitFailure("Invalid local recovery state.") }
+        try validateLocalStates(record.before, record.after, diskBacked: streamed)
+        guard ["prepared", "applied"].contains(record.state) || (streamed && record.state == "restoring") else { throw GitFailure("Invalid local recovery state.") }
         try await requireLocalChangeSupport(record.paths, allowStructural: true)
         guard try await headPosition() == record.head else { throw GitFailure("HEAD changed since this backup. Return to the original branch and commit before restoring.") }
-        let indexURL = try await localIndexURL(), index = try readLocalIndex(indexURL), current = try localFiles(record.paths)
-        let matches = record.state == "prepared"
+        let indexURL = try await localIndexURL(), index = try readLocalIndex(indexURL), current = try localFiles(record.paths, fingerprints: streamed)
+        let interrupted = record.state == "prepared" || record.state == "restoring"
+        let matches = interrupted
             ? zip(current.indices, current).allSatisfy { $0.1 == record.before[$0.0] || $0.1 == record.after[$0.0] }
             : current == record.after
         let signature = try await localIndexSignature(index)
         let expectedSignature = try await localIndexSignature(record.afterIndex)
-        let beforeSignature = record.state == "prepared" ? try await localIndexSignature(record.beforeIndex) : nil
+        let beforeSignature = interrupted ? try await localIndexSignature(record.beforeIndex) : nil
         guard matches, signature == expectedSignature || signature == beforeSignature else {
             throw GitFailure("New file or index changes would be overwritten. Commit or move them aside before restoring this backup.")
         }
         guard try await headPosition() == record.head, try await currentOperation() == .none else { throw GitFailure("HEAD or the Git operation changed during recovery.") }
-        try commitLocalFiles(before: current, after: record.before, indexURL: indexURL, beforeIndex: index,
-                             afterIndex: record.beforeIndex == record.afterIndex ? index : record.beforeIndex)
+        let replacements = try storage.map { try prepareDiscardReplacements(before: current, after: record.before, sources: $0.directory, restoring: true) }
+        try await commitLocalFiles(before: current, after: record.before, indexURL: indexURL, beforeIndex: index,
+                                   afterIndex: record.beforeIndex == record.afterIndex ? index : record.beforeIndex, replacements: replacements) {
+            guard try await self.headPosition() == record.head, try await self.currentOperation() == .none else {
+                throw GitFailure("HEAD or the Git operation changed during recovery.")
+            }
+            if streamed {
+                record.mark("restoring")
+                try await self.saveLocalBackup(record)
+            }
+        }
         record.mark("restored")
         try await saveLocalBackup(record)
     }
