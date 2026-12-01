@@ -148,3 +148,30 @@ import Testing
     }
     #expect(!NSApplication.shared.isActive && NSApplication.shared.windows.filter(\.isVisible).isEmpty)
 }
+
+@Test @MainActor func flatFileListLeavesUnusedRowsBlankAfterRefresh() throws {
+    let window = RepositoryNativeWindow(tabID: UUID(), permitsPresentation: false)
+    window.styleMask = [.borderless]
+    window.contentMinSize = .zero
+    window.appearance = NSAppearance(named: .aqua)
+    window.setContentSize(NSSize(width: 320, height: 245))
+    let store = RepositoryStore()
+    let coordinator = WorkingFlatList.Coordinator()
+    let scroll = coordinator.makeView()
+    window.contentView = scroll
+    defer { window.contentView = nil; window.close() }
+    let file = WorkingFileEntry(path: "readme.txt", change: nil, isTracked: true, isIgnored: false, assumeUnchanged: false, skipWorktree: false)
+    for files in [[], [file], []] {
+        coordinator.update(WorkingFlatList(store: store, files: files, selection: [], insets: EdgeInsets()), scroll: scroll, direction: .leftToRight)
+        scroll.layoutSubtreeIfNeeded()
+        let table = try #require(scroll.documentView as? NSTableView)
+        #expect(table.numberOfRows == files.count)
+        let image = try #require(scroll.bitmapImageRepForCachingDisplay(in: scroll.bounds))
+        scroll.cacheDisplay(in: scroll.bounds, to: image)
+        // The middle third is below the single real row in either bitmap orientation.
+        let x = image.pixelsWide / 2
+        let pixels = (image.pixelsHigh / 3 ..< image.pixelsHigh * 2 / 3).compactMap { image.colorAt(x: x, y: $0) }
+        let first = try #require(pixels.first)
+        #expect(pixels.allSatisfy { $0.isEqual(first) })
+    }
+}

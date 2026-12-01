@@ -35,8 +35,6 @@ struct WorkingFlatList: NSViewRepresentable {
             table.rowHeight = 28
             table.intercellSpacing = .zero
             table.usesAutomaticRowHeights = false
-            table.gridStyleMask = .solidHorizontalGridLineMask
-            table.gridColor = .separatorColor
             table.allowsEmptySelection = true
             table.allowsMultipleSelection = true
             table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
@@ -184,6 +182,7 @@ private struct WorkingFlatRowContent: View {
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
         .environment(\.layoutDirection, direction)
     }
 }
