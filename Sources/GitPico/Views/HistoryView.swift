@@ -9,6 +9,8 @@ private struct HistoryEntranceTrigger: Equatable {
 
 struct HistoryView: View {
     @Bindable var store: RepositoryStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.repositoryStatusMotionEnabled) private var motionEnabled
     @State private var preferences = AppPreferences.shared
     @State private var showingSearchFilters = false
     @State private var listEntered = false
@@ -27,7 +29,7 @@ struct HistoryView: View {
     var body: some View {
         PersistentSplitView(name: "history", width: 320) {
             PinnedScrollPane(bottomIsFloating: true) { insets in
-                HistoryCommitTable(store: store, presentation: store.historyPresentation, grouped: preferences.historyGroups, compact: preferences.historyCompact, showGraph: preferences.historyShowGraph && store.search.isEmpty, canModifyHistory: store.canIntegrate, selection: store.selectedCommit?.hash, reveal: store.historyReveal, insets: insets)
+                HistoryCommitTable(store: store, presentation: store.historyPresentation, grouped: preferences.historyGroups, compact: preferences.historyCompact, showGraph: preferences.historyShowGraph && store.search.isEmpty, canModifyHistory: store.canIntegrate, selection: store.selectedCommit?.hash, reveal: store.historyReveal, insets: insets, animateInsertions: motionEnabled && !reduceMotion)
                     .staggeredEntrance(isShowing: isListVisible, index: 0, style: .pane)
                     .overlay { if commits.isEmpty { if store.isLoadingHistory { ProgressView("Loading history…") } else { EmptyPane(title: store.historyError ?? (store.search.isEmpty ? String(localized: "No commits yet") : String(localized: "No matching commits")), subtitle: store.search.isEmpty ? "" : String(localized: "Try a different message, author or hash."), icon: store.search.isEmpty ? "clock" : "magnifyingglass") } } }
                     .task(id: entranceTrigger) {

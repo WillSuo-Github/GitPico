@@ -15,6 +15,7 @@ struct HistoryCommitTable: NSViewRepresentable {
     let selection: String?
     let reveal: HistoryReveal?
     var insets = EdgeInsets()
+    var animateInsertions = true
 
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSScrollView { context.coordinator.makeView() }
@@ -34,6 +35,13 @@ struct HistoryCommitTable: NSViewRepresentable {
         private var commitRows: [String: Int] = [:]
         private var updating = false
         private var lastReveal: UUID?
+
+        private struct Scope: Equatable {
+            let repository: UUID
+            let destination: Destination
+            let options: HistoryOptions
+        }
+        private var displayedScope: Scope?
 
         private enum Row {
             case month(id: String, title: String), commit(Commit)
@@ -112,7 +120,7 @@ struct HistoryCommitTable: NSViewRepresentable {
             updating = true
             defer { updating = false }
             let replaced = old?.presentation.id != value.presentation.id || old?.grouped != value.grouped || old?.store !== value.store
-            let restyled = old?.compact != value.compact || old?.showGraph != value.showGraph || old?.canModifyHistory != value.canModifyHistory
+            let restyled = old?.compact != value.compact || old?.showGraph != value.showGraph
             let previousIDs = replaced ? rows.map(\.id) : []
             let scroll = table.enclosingScrollView
             let previousTopInset = scroll?.contentView.contentInsets.top ?? 0
@@ -126,7 +134,12 @@ struct HistoryCommitTable: NSViewRepresentable {
                 scroll.contentInsets = insets
                 scroll.scrollerInsets = insets
             }
+            let scope = Scope(repository: value.store.repositoryToken, destination: value.store.destination, options: value.store.historyOptions)
+            let refreshing = replaced && displayedScope == scope && old?.grouped == value.grouped && old?.compact == value.compact
+            let previousCommitRows = refreshing ? commitRows : [:]
+            let anchor = refreshing && !wasAtTop ? scrollAnchor(at: previousOffsetFromTop) : nil
             if replaced {
+                displayedScope = scope
                 rows = []
                 commitRows = [:]
                 if value.grouped {
@@ -175,6 +188,8 @@ struct HistoryCommitTable: NSViewRepresentable {
                 if !revealed {
                     if wasAtTop, replaced || insetsChanged {
                         scrollDocument(scroll, to: -scroll.contentView.contentInsets.top)
+                    } else if let anchor, let row = commitRows[anchor.hash] {
+                        scrollDocument(scroll, to: table.rect(ofRow: row).minY + anchor.offset - scroll.contentView.contentInsets.top)
                     } else if topInsetChanged {
                         scrollDocument(scroll, to: previousOffsetFromTop - scroll.contentView.contentInsets.top)
                     }
@@ -186,6 +201,47 @@ struct HistoryCommitTable: NSViewRepresentable {
                     table.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<min(rows.count, NSMaxRange(visible))), columnIndexes: IndexSet(integer: 0))
                 }
             }
+            if refreshing, !previousCommitRows.isEmpty {
+                updateVisibleEntrances(previousRows: previousCommitRows, animated: value.animateInsertions)
+            }
+        }
+
+        private func scrollAnchor(at y: CGFloat) -> (hash: String, offset: CGFloat)? {
+            let row = table.row(at: NSPoint(x: 0, y: y))
+            guard rows.indices.contains(row) else { return nil }
+            let commitRow = if case .month = rows[row] { row + 1 } else { row }
+            guard rows.indices.contains(commitRow), case .commit(let commit) = rows[commitRow] else { return nil }
+            return (commit.hash, y - table.rect(ofRow: commitRow).minY)
+        }
+
+        private func updateVisibleEntrances(previousRows: [String: Int], animated: Bool) {
+            let visible = table.rows(in: table.visibleRect)
+            guard visible.length > 0, visible.location < rows.count else { return }
+            let animation = CAAnimationGroup()
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            let slide = CABasicAnimation(keyPath: "transform.translation.y")
+            slide.fromValue = table.isFlipped ? -8 : 8
+            slide.toValue = 0
+            animation.duration = 0.24
+            fade.duration = animation.duration
+            slide.duration = animation.duration
+            animation.animations = [fade, slide]
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            for row in visible.location..<min(NSMaxRange(visible), rows.count) {
+                guard animated, case .commit(let commit) = rows[row], previousRows[commit.hash] == nil else {
+                    table.rowView(atRow: row, makeIfNecessary: false)?.layer?.removeAnimation(forKey: "historyCommitEntrance")
+                    continue
+                }
+                guard let view = table.rowView(atRow: row, makeIfNecessary: true) else { continue }
+                view.wantsLayer = true
+                view.layer?.add(animation, forKey: "historyCommitEntrance")
+            }
+        }
+
+        func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
+            rowView.layer?.removeAnimation(forKey: "historyCommitEntrance")
         }
 
         private func applyPendingRevealIfNeeded() {

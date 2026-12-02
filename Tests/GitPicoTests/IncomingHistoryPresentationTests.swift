@@ -31,10 +31,10 @@ import Testing
     window.appearance = NSAppearance(named: .aqua)
     window.contentView = scroll
     defer { window.contentView = nil; window.close() }
-    func updateTable() {
+    func updateTable(animate: Bool = true) {
         coordinator.update(HistoryCommitTable(store: f.store, presentation: f.store.historyPresentation,
             grouped: false, compact: false, showGraph: true, canModifyHistory: f.store.canIntegrate,
-            selection: f.store.selectedCommit?.hash, reveal: f.store.historyReveal))
+            selection: f.store.selectedCommit?.hash, reveal: f.store.historyReveal, animateInsertions: animate))
         scroll.layoutSubtreeIfNeeded()
     }
     updateTable()
@@ -54,6 +54,10 @@ import Testing
     await f.store.detailTask?.value
     updateTable()
 
+    func entrance(at row: Int) -> CAAnimation? {
+        coordinator.table.rowView(atRow: row, makeIfNecessary: false)?.layer?.animation(forKey: "historyCommitEntrance")
+    }
+    #expect(entrance(at: 0) != nil)
     #expect(f.store.error == nil && f.store.snapshot?.behind == 35)
     #expect(f.store.snapshot?.head.hash == localHead && f.store.selectedCommit?.hash == localHead)
     #expect(f.store.visibleCommits.first?.subject == "Incoming commit 35")
@@ -91,6 +95,36 @@ import Testing
         scroll.layoutSubtreeIfNeeded()
         try capture("Narrow.png")
     }
+    func pullNextCommit(_ title: String) async throws {
+        try await git(["commit", "--allow-empty", "-m", title], at: peer)
+        try await git(["push", "origin", "main"], at: peer)
+        f.store.reviewPull()
+        let request = try #require(f.store.pullRequest)
+        f.store.runPull(request, policy: .merge)
+        await f.finish()
+        await f.store.historyTask?.value
+        #expect(f.store.error == nil && f.store.visibleCommits.first?.subject == title)
+    }
+    coordinator.table.scrollRowToVisible(0)
+    try await pullNextCommit("First direct pull")
+    updateTable()
+    #expect(entrance(at: 0) != nil && entrance(at: 1) == nil)
+    #expect(f.store.selectedCommit?.hash == localHead)
+    try await pullNextCommit("Reduced motion pull")
+    updateTable(animate: false)
+    #expect(entrance(at: 0) == nil)
+
+    coordinator.table.scrollRowToVisible(20)
+    let before = scroll.contentView.bounds.minY
+    let row = coordinator.table.row(at: NSPoint(x: 1, y: before))
+    let hash = f.store.visibleCommits[row].hash
+    let offset = before - coordinator.table.rect(ofRow: row).minY
+    try await pullNextCommit("Pull while reading")
+    updateTable()
+    let after = scroll.contentView.bounds.minY
+    let anchoredRow = coordinator.table.row(at: NSPoint(x: 1, y: after))
+    #expect(f.store.visibleCommits[anchoredRow].hash == hash)
+    #expect(abs(after - coordinator.table.rect(ofRow: anchoredRow).minY - offset) < 1)
     #expect(!window.isVisible && !NSApp.isActive)
 }
 
