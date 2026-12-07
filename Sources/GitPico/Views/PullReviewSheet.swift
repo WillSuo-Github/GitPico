@@ -157,9 +157,9 @@ struct PullReviewSheet: View {
 extension RepositoryStore {
     func runPull(_ request: PullReviewRequest, policy: PullPolicy) {
         guard canRemoteIntegrate else { return }
-        protectedPerform(request.pushAfter ? "Synchronizing…" : "Pull (\(policy.title))…", refresh: .workingTree, feedback: request.pushAfter ? .synchronize : .pull) {
-            try await $0.pull(policy: policy, expectedHead: request.head, expectedUpstream: request.upstream)
-            if request.pushAfter { try await $0.sync(.push) }
+        protectedPerform(request.pushAfter ? "Synchronizing…" : "Pull (\(policy.title))…", refresh: .workingTree, feedback: request.pushAfter ? .synchronize : .pull) { [preferences = workspace?.preferences] repository in
+            try await repository.pull(policy: policy, expectedHead: request.head, expectedUpstream: request.upstream)
+            if request.pushAfter, try await repository.push() { await preferences?.recordSuccessfulPush() }
         }
     }
     func finishPullReview() {

@@ -162,6 +162,50 @@ extension RepositoryStore {
     fileprivate func refreshForFeedbackTest() async { refresh(); await operationTask?.value }
 }
 
+@Test @MainActor func starInvitationRequiresTwoRepositoriesAndTenRemoteUpdatesOnlyOnce() async throws {
+    let f = try await FetchFeedbackFixture.make(delay: 0); defer { f.clean() }
+    let peer = try await f.trackedPeer()
+    let file = f.base.root.appendingPathComponent("preferences.json")
+    let preferences = AppPreferences(file: file)
+    let workspace = RepositoryWorkspace(library: f.store.library, preferences: preferences)
+    defer { workspace.shutdown() }
+    await workspace.open(f.root)
+    let store = workspace.activeStore
+    let library = workspace.library
+    try library.register(f.root)
+    #expect(library.document.repositories.count == 1)
+
+    store.sync(.push)
+    await store.operationTask?.value
+    #expect(store.error == nil && preferences.successfulPushes == 0)
+    try await f.installHook("pre-push", script: "exit 1")
+    try await f.advance(f.root, file: "first.txt", text: "first")
+    store.sync(.push)
+    await store.operationTask?.value
+    #expect(store.error != nil && preferences.successfulPushes == 0)
+    store.error = nil
+    try await f.installHook("pre-push", script: "exit 0")
+    for count in 1...9 {
+        try await f.advance(f.root, file: "update.txt", text: String(count))
+        store.sync(.push)
+        await store.operationTask?.value
+        try #require(store.error == nil && preferences.successfulPushes == count)
+    }
+    #expect(!preferences.claimStarInvitation(repositoryCount: 2))
+    let remote = try #require(store.managedRemotes.first)
+    let source = try #require(store.snapshot?.references.first { $0.isCurrent })
+    store.runRemotePush(remote: remote, source: source, destination: "refs/heads/review", setUpstream: false, pushURL: remote.fetchURL)
+    await store.operationTask?.value
+    #expect(preferences.successfulPushes == 10)
+    #expect(!preferences.claimStarInvitation(repositoryCount: library.document.repositories.count))
+
+    let restored = AppPreferences(file: file)
+    try library.register(peer)
+    #expect(restored.claimStarInvitation(repositoryCount: library.document.repositories.count))
+    #expect(!restored.claimStarInvitation(repositoryCount: 2))
+    #expect(!AppPreferences(file: file).claimStarInvitation(repositoryCount: 3))
+}
+
 @Test @MainActor func directPushReportsSuccessAndRejectedPushStaysVisible() async throws {
     let f = try await FetchFeedbackFixture.make(delay: 0.1); defer { f.clean() }
     let peer = try await f.trackedPeer()
@@ -223,7 +267,13 @@ extension RepositoryStore {
 
 @Test @MainActor func synchronizeDoesNotFinishWhenPullSucceedsBeforePush() async throws {
     let f = try await FetchFeedbackFixture.make(delay: 0.1); defer { f.clean() }
-    _ = try await f.trackedPeer()
+    let peer = try await f.trackedPeer()
+    try f.store.library.register(peer)
+    let preferences = AppPreferences(file: f.base.root.appendingPathComponent("sync-preferences.json"))
+    for _ in 0..<9 { preferences.recordSuccessfulPush() }
+    let workspace = RepositoryWorkspace(library: f.store.library, preferences: preferences, storeFactory: { _ in f.store })
+    defer { workspace.shutdown() }
+    await workspace.open(f.root)
     try await f.advance(f.root, file: "local.txt", text: "local\n")
     try await f.installHook("pre-push", script: "sleep 1")
     try await f.base.sync()
@@ -237,8 +287,10 @@ extension RepositoryStore {
     #expect(f.store.feedbackNetworkRecord?.command == "push" && f.store.feedbackNetworkRecord?.phase == .running)
     #expect(f.store.networkActivity?.records.contains { $0.command == "pull" && $0.phase == .succeeded } == true)
     #expect(f.store.isBusy && f.store.operationFeedback?.command == .synchronize && f.store.operationFeedback?.phase == .running)
+    #expect(!preferences.canInviteToStar(repositoryCount: workspace.library.document.repositories.count))
     #expect(f.store.operationFeedback?.isRefreshing == false)
     await f.store.operationTask?.value
+    #expect(preferences.claimStarInvitation(repositoryCount: workspace.library.document.repositories.count))
     #expect(f.store.operationFeedback?.phase == .succeeded && f.store.error == nil)
     #expect(try await f.git(["rev-parse", "refs/heads/main"], at: f.remote) == f.git(["rev-parse", "HEAD"]))
 }

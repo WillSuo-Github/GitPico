@@ -46,6 +46,27 @@ final class AppPreferences {
     var historyCompact = false { didSet { save() } }
     var historyGroups = true { didSet { save() } }
     var workingTreeView = false { didSet { save() } }
+    private(set) var successfulPushes = 0
+    private(set) var hasShownStarInvitation = false
+    private static let starInvitationThreshold = 10
+
+    func recordSuccessfulPush() {
+        guard successfulPushes < Self.starInvitationThreshold else { return }
+        successfulPushes += 1
+        save()
+    }
+
+    func canInviteToStar(repositoryCount: Int) -> Bool {
+        !hasShownStarInvitation && repositoryCount >= 2 && successfulPushes >= Self.starInvitationThreshold
+    }
+
+    func claimStarInvitation(repositoryCount: Int) -> Bool {
+        guard canInviteToStar(repositoryCount: repositoryCount) else { return false }
+        hasShownStarInvitation = true
+        save()
+        return true
+    }
+
     var lastSaveError: String?
     private var widths: [String: Double] = [:]
     @ObservationIgnored private var isLoading = true
@@ -70,6 +91,8 @@ final class AppPreferences {
             historyCompact = values["compact"] == 1
             historyGroups = values["groups"] != 0
             workingTreeView = values["workingTreeView"] == 1
+            successfulPushes = Int(min(Double(Self.starInvitationThreshold), max(0, values["successfulPushes"] ?? 0)))
+            hasShownStarInvitation = values["hasShownStarInvitation"] == 1
             widths = values.filter { $0.key.hasPrefix("split.") }
         }
     }
@@ -84,6 +107,8 @@ final class AppPreferences {
     private func save() {
         guard !isLoading else { return }
         var values = widths
+        values["successfulPushes"] = Double(successfulPushes)
+        values["hasShownStarInvitation"] = hasShownStarInvitation ? 1 : 0
         values["backgroundFetchInterval"] = Double(backgroundFetchInterval.rawValue)
         values["backgroundFetch"] = backgroundFetchInterval.isEnabled ? 1 : 0
         values["pullPolicy"] = Double(pullPolicy.rawValue)

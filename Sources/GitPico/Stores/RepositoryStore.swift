@@ -593,7 +593,11 @@ final class RepositoryStore {
         guard canRemoteIntegrate else { return }
         if action == .push, let current = snapshot?.references.first(where: \.isCurrent), current.isLocal, current.upstream.isEmpty {
             manage(.publish(current, nil, nil, false))
-        } else { perform("Pushing…", feedback: .push) { try await $0.sync(.push) } }
+        } else {
+            perform("Pushing…", feedback: .push) { [preferences = workspace?.preferences] repository in
+                if try await repository.push() { await preferences?.recordSuccessfulPush() }
+            }
+        }
     }
     /// Pull always goes through the strategy review sheet.
     func reviewPull() {

@@ -142,15 +142,17 @@ extension RepositoryStore {
 
     func runRemotePush(_ preview: RemotePushPreview) {
         guard !isFetching else { return }
-        perform(preview.deletes ? "Deleting remote reference…" : "Pushing…", feedback: .push) { try await $0.executePush(preview) }
+        perform(preview.deletes ? "Deleting remote reference…" : "Pushing…", feedback: .push) { [preferences = workspace?.preferences] repository in
+            if try await repository.executePush(preview) { await preferences?.recordSuccessfulPush() }
+        }
     }
 
     /// A normal push checks and writes in one operation; it never enables force or deletion.
     func runRemotePush(remote: RemoteConfiguration, source: Reference, destination: String, setUpstream: Bool, pushURL: String) {
         guard !isFetching else { return }
-        perform("Pushing…", feedback: .push) { repository in
+        perform("Pushing…", feedback: .push) { [preferences = workspace?.preferences] repository in
             let checked = try await repository.pushPreview(remote: remote, source: source, destination: destination, setUpstream: setUpstream, pushURL: pushURL)
-            try await repository.executePush(checked)
+            if try await repository.executePush(checked) { await preferences?.recordSuccessfulPush() }
         }
     }
 }

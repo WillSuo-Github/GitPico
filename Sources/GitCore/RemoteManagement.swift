@@ -114,7 +114,7 @@ extension GitRepository {
         return try await GitProcess.run(["remote", "get-url", "--push", "--all", "--", remote.name], at: root).text.split(separator: "\n").map(String.init)
     }
 
-    public func executePush(_ preview: RemotePushPreview) async throws {
+    @discardableResult public func executePush(_ preview: RemotePushPreview) async throws -> Bool {
         try await requireRemote(preview.remote)
         if let source = preview.source { try await requireReference(source) }
         guard try await effectivePushURLs(preview.remote).contains(preview.pushURL) else { throw GitFailure("The push destination changed. Reopen the preview.") }
@@ -123,10 +123,10 @@ extension GitRepository {
             if exists.status != 0 { _ = try await GitProcess.run(["fetch", "--no-tags", "--no-write-fetch-head", "--", preview.pushURL, old], at: root, timeout: nil) }
             _ = try await backupReference(fullName: preview.destination, hash: old, title: preview.deletes ? localized("Server reference before deletion: \(preview.remote.name)/\(preview.destination)") : localized("Server reference before force push: \(preview.remote.name)/\(preview.destination)"))
         }
-        var args = ["push", "--porcelain"]
+        var args: [String] = []
         if preview.forceWithLease || preview.deletes { args.append("--force-with-lease=" + preview.destination + ":" + (preview.remoteHash ?? "")) }
         let mapping = (preview.source?.hash ?? "") + ":" + preview.destination
-        _ = try await GitProcess.run(args + ["--", preview.pushURL, mapping], at: root, timeout: nil)
+        let updated = try await runPush(args + ["--", preview.pushURL, mapping], timeout: nil)
         if preview.destination.hasPrefix("refs/heads/") {
             let short = String(preview.destination.dropFirst("refs/heads/".count))
             let tracking = "refs/remotes/" + preview.remote.name + "/" + short
@@ -141,6 +141,7 @@ extension GitRepository {
                 try await editLocalConfiguration([["--replace-all", "branch." + source.name + ".remote", preview.remote.name], ["--replace-all", "branch." + source.name + ".merge", preview.destination]])
             }
         }
+        return updated
     }
 
     private func validateRemoteURLs(_ urls: [String], required: Bool) throws {

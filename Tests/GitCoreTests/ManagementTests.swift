@@ -143,7 +143,8 @@ private func bareRemote(_ f: Fixture, name: String = "Remote.git") async throws 
     try await f.repo.executePush(try await f.repo.pushPreview(remote: remote, source: tag, destination: tag.fullName))
     #expect(try await GitProcess.run(["rev-parse", tag.fullName], at: server).text.trimmingCharacters(in: .newlines) == tag.hash)
     let deletion = try await f.repo.pushPreview(remote: remote, source: nil, destination: "refs/heads/review")
-    try await f.repo.executePush(deletion)
+    let updated = try await f.repo.executePush(deletion)
+    #expect(!updated)
     #expect(try await GitProcess.run(["show-ref", "--verify", "--quiet", "refs/heads/review"], at: server, allowed: [0, 1]).status == 1)
 }
 

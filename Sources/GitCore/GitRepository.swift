@@ -137,12 +137,23 @@ public actor GitRepository {
 
     public enum SyncAction: String, Sendable { case fetch, push }
     public func sync(_ action: SyncAction, timeout: TimeInterval? = nil) async throws {
-        let arguments: [String]
         switch action {
-        case .fetch: arguments = ["fetch", "--all"]
-        case .push: arguments = ["push"]
+        case .fetch: _ = try await GitProcess.run(["fetch", "--all"], at: root, timeout: timeout)
+        case .push: _ = try await push(timeout: timeout)
         }
-        _ = try await GitProcess.run(arguments, at: root, timeout: timeout)
+    }
+
+    /// Returns true once per push that created or updated at least one remote ref.
+    public func push(timeout: TimeInterval? = nil) async throws -> Bool {
+        try await runPush([], timeout: timeout)
+    }
+
+    func runPush(_ arguments: [String], timeout: TimeInterval?) async throws -> Bool {
+        let output = try await GitProcess.run(["push", "--porcelain"] + arguments, at: root, timeout: timeout)
+        // Porcelain flags: fast-forward, forced update, or new ref. Ignore deletions and up-to-date refs.
+        return output.text.split(separator: "\n").contains { line in
+            line.hasPrefix(" \t") || line.hasPrefix("+\t") || line.hasPrefix("*\t")
+        }
     }
 
     public func saveStash(message: String) async throws {

@@ -4,11 +4,19 @@ struct RepositoryWorkspaceView: View {
     @Bindable var workspace: RepositoryWorkspace
     @Bindable var tab: RepositoryTab
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var showingStarInvitation = false
+    @Environment(\.controlActiveState) private var activeState
+    @Environment(\.openURL) private var openURL
     private let sidebarTitlebar: SidebarTitlebarAccessory?
     var presentsAlerts: Bool
     var descriptorChanged: () -> Void
     private var showsRepository: Bool { !tab.showsRepositoryPicker && tab.store.snapshot != nil }
     private var statusBarInset: CGFloat { showsRepository ? RepositoryStatusBar.height : 0 }
+    private var canPresentStarInvitation: Bool {
+        presentsAlerts && activeState == .key && workspace.selectedID == tab.id
+            && showsRepository && !tab.isBusy && workspace.error == nil && tab.store.error == nil
+            && workspace.preferences.canInviteToStar(repositoryCount: workspace.library.document.repositories.count)
+    }
     init(workspace: RepositoryWorkspace, tab: RepositoryTab? = nil, presentsAlerts: Bool = true,
          sidebarTitlebar: SidebarTitlebarAccessory? = nil, descriptorChanged: @escaping () -> Void = {}) {
         self.workspace = workspace
@@ -56,6 +64,19 @@ struct RepositoryWorkspaceView: View {
         .alert("Repository Tabs", isPresented: Binding(get: { presentsAlerts && workspace.selectedID == tab.id && workspace.error != nil }, set: { if !$0 { workspace.error = nil } })) {
             Button("OK") { workspace.error = nil }
         } message: { Text(workspace.error ?? "") }
+        .onChange(of: canPresentStarInvitation, initial: true) { _, ready in
+            if ready && workspace.preferences.claimStarInvitation(repositoryCount: workspace.library.document.repositories.count) {
+                showingStarInvitation = true
+            }
+        }
+        .alert("Enjoying GitPico?", isPresented: $showingStarInvitation) {
+            Button("Open on GitHub") {
+                openURL(URL(string: "https://github.com/WillSuo-Github/GitPico")!)
+            }
+            Button("Dismiss", role: .cancel) {}
+        } message: {
+            Text("A star on GitHub helps other developers discover GitPico.")
+        }
     }
 
     private var splitView: some View {
