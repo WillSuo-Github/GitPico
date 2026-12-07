@@ -53,7 +53,7 @@ struct RepositorySyncButton: View {
                     .tint(.accentColor)
                     .frame(width: 18, height: 18)
             } else {
-                Label(action.title, systemImage: action.symbol)
+                RepositoryToolbarLabel(action.title, systemImage: action.symbol)
             }
         }
         .disabled(disabled)

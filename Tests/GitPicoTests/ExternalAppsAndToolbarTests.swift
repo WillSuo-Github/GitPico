@@ -242,6 +242,8 @@ import Testing
     let repo2Root = await fixture2.repository.root
     let workspace = RepositoryWorkspace(library: fixture.store.library)
     await workspace.open(repoRoot)
+    let preferences = ExternalToolPreferences(file: fixture.root.appendingPathComponent("toolbar-tools.json"))
+    workspace.activeStore.toolPreferences = preferences
     let windows = NativeRepositoryWindows(workspace: workspace, permitsPresentation: false)
     windows.start()
     defer { windows.stop(); workspace.shutdown() }
@@ -268,6 +270,7 @@ import Testing
         "repository.pull",
         "repository.push",
         "repository.stash",
+        "repository.applyStash",
         "repository.terminal",
         "repository.openExternal",
         "repository.search"
@@ -286,6 +289,20 @@ import Testing
 
     let searchItem = try #require(toolbar.items.first { $0.itemIdentifier.rawValue == "repository.search" })
     #expect(!searchItem.label.isEmpty)
+
+    let editorID = NSToolbarItem.Identifier("repository.defaultEditor")
+    #expect(!toolbar.itemIdentifiers.contains(editorID))
+    var settings = preferences.value
+    settings.editorAppPath = "/System/Applications/TextEdit.app"
+    try preferences.save(settings)
+    try await Task.sleep(for: .milliseconds(250))
+    let editorItem = try #require(toolbar.items.first { $0.itemIdentifier == editorID })
+    let editor = try #require(workspace.activeStore.resolvedDefaultEditor.app)
+    #expect(editorItem.label.contains(editor.name))
+    settings.editorAppPath = nil
+    try preferences.save(settings)
+    try await Task.sleep(for: .milliseconds(250))
+    #expect(!toolbar.itemIdentifiers.contains(editorID))
 
     // Stress-test multi-tab transitions: Repository + Picker -> Repository -> Picker while Tab 1 remains a Repository.
     workspace.newTab(from: repoTabID)

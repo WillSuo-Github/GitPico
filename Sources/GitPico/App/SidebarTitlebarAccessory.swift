@@ -71,6 +71,7 @@ import AppKit
     private func configure(_ button: NSButton, id: String, icon: String, label: String, action: Selector) {
         button.identifier = NSUserInterfaceItemIdentifier(id)
         button.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+        button.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         button.imagePosition = .imageOnly
         button.bezelStyle = .circular
         button.contentTintColor = .labelColor

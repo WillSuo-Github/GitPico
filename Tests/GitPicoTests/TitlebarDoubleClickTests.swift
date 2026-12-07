@@ -78,19 +78,21 @@ import Testing
         #expect(result.accepted)
     }
 
-    for excludedPoint in [
+    let toolbar = try #require(repoWindow.toolbar)
+    let controlCenters = try ["back", "forward", "undo", "redo", "fetch", "pull", "push",
+                              "stash", "applyStash", "terminal", "openExternal", "search"].map { name in
+        let view = try #require(toolbar.items.first { $0.itemIdentifier.rawValue == "repository.\(name)" }?.view)
+        let frame = view.convert(view.bounds, to: nil)
+        return NSPoint(x: frame.midX, y: frame.midY)
+    }
+    for excludedPoint in controlCenters + [
         NSPoint(x: 26, y: repoWindow.frame.height - 26),
         NSPoint(x: 72, y: repoWindow.frame.height - 26),
         NSPoint(x: 210, y: repoWindow.frame.height - 26),
-        NSPoint(x: 279, y: repoWindow.frame.height - 26),
-        NSPoint(x: 305, y: repoWindow.frame.height - 26),
-        NSPoint(x: 768, y: repoWindow.frame.height - 26),
-        NSPoint(x: 900, y: repoWindow.frame.height - 26),
-        NSPoint(x: 1050, y: repoWindow.frame.height - 26),
         NSPoint(x: 600, y: repoWindow.contentLayoutRect.maxY - 6),
     ] {
         let result = try titlebarDoubleClickAccepted(in: repoWindow, themeFrame: repoTheme, titlebarContainer: repoTitlebar, at: excludedPoint)
-        #expect(!result.accepted)
+        #expect(!result.accepted, "Unexpected double click at \(excludedPoint)")
     }
 
     workspace.activeStore.fetchFeedback = RepositoryOperationFeedback(

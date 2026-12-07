@@ -62,6 +62,7 @@ import Testing
         let toolbar = try #require(window.toolbar)
         #expect(toolbar.identifier == RepositoryToolbar.customizationIdentifier)
         let items = toolbar.itemIdentifiers.map(\.rawValue)
+        #expect(items.contains("repository.applyStash"))
         #expect(!items.contains("repository.menu") && !items.contains("repository.toggleSidebar"))
         #expect(!items.contains("com.apple.SwiftUI.navigationSplitView.toggleSidebar"))
         #expect(sidebarAccessoryViews("repository.menu", in: window).count == 1)
