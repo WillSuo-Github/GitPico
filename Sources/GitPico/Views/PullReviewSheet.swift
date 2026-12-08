@@ -13,144 +13,393 @@ struct PullReviewSheet: View {
     let request: PullReviewRequest
     @State private var policy = AppPreferences.shared.pullPolicy
     @State private var remember = false
+    @State private var hoveringUpstream = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+
     private var branch: String { store.snapshot?.branch ?? String(localized: "current branch") }
     private var savedPolicy: PullPolicy { AppPreferences.shared.pullPolicy }
     private var upstreamResolved: Bool { store.snapshot?.unresolvedUpstream == nil && !request.upstream.isEmpty }
+    private var behind: Int { store.snapshot?.behind ?? 0 }
+    private var ahead: Int { store.snapshot?.ahead ?? 0 }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 18) {
-                header
-                route
-                strategy
-                notes
-            }.padding(22)
-            Divider()
-            footer.padding(.horizontal, 22).padding(.vertical, 14)
-        }.frame(width: 540)
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            strategyGrid
+            detailSection
+            footer
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 20)
+        .padding(.bottom, 18)
+        .frame(width: 420)
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: request.pushAfter ? "arrow.triangle.2.circlepath" : "arrow.down").font(.system(size: 16, weight: .semibold)).foregroundStyle(.tint)
-                .frame(width: 36, height: 36).background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(request.pushAfter ? "Synchronize Changes" : "Pull Changes").font(.system(size: 17, weight: .bold, design: .rounded))
-                Text(request.pushAfter ? String(localized: "Fetch, integrate and push “\(branch)”.") : String(localized: "Fetch and integrate into “\(branch)”.")).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            }
-        }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-    }
-
-    /// Upstream → local branch, with the locally known incoming/outgoing counts.
-    @ViewBuilder private var route: some View {
-        if request.upstream.isEmpty {
-            callout("exclamationmark.triangle.fill", String(localized: "No tracking branch"), String(localized: "Choose a tracking branch before pulling."), tint: Pico.warning)
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    endpoint(icon: "cloud", caption: String(localized: "Upstream"), name: request.upstream)
-                    Image(systemName: "arrow.forward").font(.system(size: 12, weight: .semibold)).foregroundStyle(.tertiary)
-                    endpoint(icon: "arrow.triangle.branch", caption: String(localized: "Into"), name: branch)
-                    Spacer(minLength: 4)
-                    if upstreamResolved {
-                        HStack(spacing: 5) {
-                            Chip(text: "\(store.snapshot?.behind ?? 0)", icon: "arrow.down", tint: (store.snapshot?.behind ?? 0) > 0 ? .accentColor : .secondary).help("Incoming commits known locally")
-                            Chip(text: "\(store.snapshot?.ahead ?? 0)", icon: "arrow.up", tint: (store.snapshot?.ahead ?? 0) > 0 ? .accentColor : .secondary).help("Outgoing commits")
-                        }
-                    }
-                }
-                Text(upstreamResolved ? "Counts reflect local refs. Fetch may reveal newer remote commits." : "The upstream is not available locally. Pull will fetch it; if it was deleted, update the tracking branch.")
-                    .font(.system(size: 11)).foregroundStyle(upstreamResolved ? AnyShapeStyle(.secondary) : AnyShapeStyle(Pico.warning)).fixedSize(horizontal: false, vertical: true)
-            }.card(padding: 12)
-        }
-    }
-
-    private func endpoint(icon: String, caption: String, name: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(caption).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
-            Label(name, systemImage: icon).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-        }
-    }
-
-    private var strategy: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionCaption("Strategy")
-            VStack(spacing: 6) {
-                ForEach(PullPolicy.allCases, id: \.self) { option in strategyRow(option) }
-            }
-            if policy != savedPolicy {
-                Toggle("Make “\(policy.title)” the default Pull strategy", isOn: $remember).font(.system(size: 12)).padding(.top, 2)
-            }
-        }
-    }
-
-    private func strategyRow(_ option: PullPolicy) -> some View {
-        let selected = option == policy
-        return Button { policy = option } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: selected ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary)).padding(.top, 1)
-                VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(request.pushAfter ? "Synchronize Changes" : "Pull Changes")
+                    .font(.system(size: 16, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                if upstreamResolved {
                     HStack(spacing: 6) {
-                        Text(option.title).font(.system(size: 13, weight: .semibold))
-                        if option == savedPolicy { Chip(text: String(localized: "Default")) }
+                        divergenceCounter(count: behind, icon: "arrow.down", help: String(localized: "Incoming commits known locally"))
+                        divergenceCounter(count: ahead, icon: "arrow.up", help: String(localized: "Outgoing commits"))
                     }
-                    Text(option.explanation).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if option == .rebase && selected {
-                        Label("Do not rebase commits others already depend on.", systemImage: "exclamationmark.triangle.fill").font(.system(size: 11, weight: .medium)).foregroundStyle(Pico.warning).padding(.top, 2)
+                    .help("Counts reflect local refs. Fetch may reveal newer remote commits.")
+                }
+            }
+            routeStrip
+        }
+    }
+
+    /// Upstream → local branch strip; clicking the upstream chip opens Tracking Branch.
+    @ViewBuilder private var routeStrip: some View {
+        if request.upstream.isEmpty {
+            callout("exclamationmark.triangle.fill", String(localized: "No tracking branch"), String(localized: "Choose a tracking branch before pulling."), tint: Pico.warning) {
+                Button("Tracking Branch…") {
+                    store.trackingAfterPull = true
+                    dismiss()
+                }
+                .controlSize(.small)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 7) {
+                    Button {
+                        store.trackingAfterPull = true
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 4.5) {
+                            Image(systemName: "cloud")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Text(request.upstream)
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(upstreamChipBackground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(hoveringUpstream ? 0.18 : 0.10), lineWidth: 0.5))
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.16 : 0.04), radius: 1, y: 0.5)
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hoveringUpstream = $0 }
+                    .help("Tracking Branch…")
+                    .accessibilityLabel("Tracking Branch…")
+                    .accessibilityValue(request.upstream)
+
+                    Image(systemName: request.pushAfter ? "arrow.left.arrow.right" : "arrow.forward")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+
+                    HStack(spacing: 4.5) {
+                        Image(systemName: "arrow.triangle.branch")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Text(branch)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .help(branch)
+
+                    Spacer(minLength: 4)
+
+                    if !upstreamResolved {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Pico.warning)
                     }
                 }
-                Spacer(minLength: 0)
-                Image(systemName: Self.symbol(option)).font(.system(size: 14, weight: .medium)).foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary)).frame(width: 20).padding(.top, 1)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 7)
+                .background(Color.primary.opacity(colorScheme == .dark ? 0.055 : 0.032), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5))
+
+                if !upstreamResolved {
+                    Text("The upstream is not available locally. Pull will fetch it; if it was deleted, update the tracking branch.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Pico.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(selected ? Color.accentColor.opacity(0.10) : Color(nsColor: .controlBackgroundColor).opacity(0.5), in: RoundedRectangle(cornerRadius: Pico.corner, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Pico.corner, style: .continuous).strokeBorder(selected ? Color.accentColor.opacity(0.55) : Color(nsColor: .separatorColor).opacity(0.6), lineWidth: selected ? 1 : 0.5))
-            .contentShape(RoundedRectangle(cornerRadius: Pico.corner, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private var upstreamChipBackground: Color {
+        if colorScheme == .dark {
+            return Color.white.opacity(hoveringUpstream ? 0.13 : 0.09)
+        }
+        return Color.white.opacity(hoveringUpstream ? 1.0 : 0.90)
+    }
+
+    @ViewBuilder private func divergenceCounter(count: Int, icon: String, help: String) -> some View {
+        let active = count > 0
+        HStack(spacing: 2.5) {
+            Image(systemName: icon)
+                .font(.system(size: 9.5, weight: .semibold))
+            Text("\(count)")
+                .font(.system(size: 11, weight: .medium))
+                .monospacedDigit()
+        }
+        .foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+        .padding(.horizontal, active ? 6 : 2)
+        .padding(.vertical, active ? 2 : 0)
+        .background {
+            if active {
+                Capsule().fill(Color.accentColor.opacity(0.12))
+            }
+        }
+        .help(help)
+    }
+
+    private var strategyGrid: some View {
+        HStack(alignment: .top, spacing: 10) {
+            ForEach(PullPolicy.allCases, id: \.self) { option in
+                PullStrategyCard(
+                    option: option,
+                    selected: option == policy,
+                    isDefault: option == savedPolicy
+                ) {
+                    policy = option
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var detailSection: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            if policy == .rebase {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Pico.warning)
+                    Text("Do not rebase commits others already depend on.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Text(PullPolicy.merge.explanation)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if request.pushAfter {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "arrow.up.circle")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                    Text("After a successful Pull, push the current branch to its configured upstream.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            if policy != savedPolicy {
+                Toggle("Make “\(policy.title)” the default Pull strategy", isOn: $remember)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                    .font(.system(size: 11.5))
+                    .padding(.top, 2)
+            }
+        }
+        .padding(.horizontal, 2)
         .animation(.easeOut(duration: 0.15), value: policy)
     }
 
-    private static func symbol(_ option: PullPolicy) -> String {
-        switch option {
-        case .merge: "arrow.triangle.merge"
-        case .rebase: "arrow.triangle.swap"
-        }
-    }
-
-    @ViewBuilder private var notes: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if request.pushAfter {
-                Label("After a successful Pull, push the current branch to its configured upstream.", systemImage: "arrow.up.circle").foregroundStyle(.secondary)
-            }
-            Label("Conflicts pause the operation in Working Copy, where you can resolve, continue or abort.", systemImage: "info.circle").foregroundStyle(.secondary)
-        }.font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func callout(_ icon: String, _ title: String, _ message: String, tint: Color) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(tint)
+    private func callout<Trailing: View>(_ icon: String, _ title: String, _ message: String, tint: Color, @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 12, weight: .semibold))
                 Text(message).font(.system(size: 11)).foregroundStyle(.secondary)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
+            trailing()
         }
-        .padding(12).background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: Pico.corner, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Pico.corner, style: .continuous).strokeBorder(tint.opacity(0.3), lineWidth: 0.5))
+        .padding(11)
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(tint.opacity(0.28), lineWidth: 0.5))
     }
 
     private var footer: some View {
-        HStack {
-            Button("Tracking Branch…") { store.trackingAfterPull = true; dismiss() }
+        HStack(spacing: 8) {
             Spacer()
-            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Cancel") { dismiss() }
+                .keyboardShortcut(.cancelAction)
             Button(request.pushAfter ? "Synchronize" : "Pull") {
                 if remember && policy != savedPolicy { AppPreferences.shared.pullPolicy = policy }
-                store.runPull(request, policy: policy); dismiss()
-            }.keyboardShortcut(.defaultAction).disabled(request.upstream.isEmpty || !store.canRemoteIntegrate)
-        }.controlSize(.large)
+                store.runPull(request, policy: policy)
+                dismiss()
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(request.upstream.isEmpty || !store.canRemoteIntegrate)
+        }
+        .padding(.top, 2)
+    }
+}
+
+private struct PullStrategyCard: View {
+    let option: PullPolicy
+    let selected: Bool
+    let isDefault: Bool
+    let action: () -> Void
+
+    @State private var hovering = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var summary: LocalizedStringResource {
+        switch option {
+        case .merge: "Keep local commit hashes"
+        case .rebase: "Replay commits linearly"
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                PullStrategyDiagram(option: option, selected: selected)
+                    .frame(height: 38)
+                    .frame(maxWidth: .infinity)
+                    .background(diagramBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .center, spacing: 5) {
+                        Text(option.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 2)
+                        if isDefault {
+                            Text("Default")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.065), in: Capsule())
+                        }
+                    }
+                    Text(summary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(cardBackground, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.07), lineWidth: selected ? 1.5 : 0.5)
+            )
+            .shadow(color: selected ? Color.accentColor.opacity(colorScheme == .dark ? 0.22 : 0.13) : .clear, radius: 4, y: 1)
+            .shadow(color: selected ? .black.opacity(colorScheme == .dark ? 0.26 : 0.05) : .clear, radius: 5, y: 2)
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .animation(.easeOut(duration: 0.14), value: selected)
+    }
+
+    private var diagramBackground: Color {
+        if selected {
+            return Color.accentColor.opacity(colorScheme == .dark ? 0.16 : 0.065)
+        }
+        return Color.primary.opacity(colorScheme == .dark ? 0.055 : 0.03)
+    }
+
+    private var cardBackground: Color {
+        if selected {
+            return colorScheme == .dark ? Color.white.opacity(0.08) : Color.white
+        }
+        if hovering {
+            return Color.primary.opacity(colorScheme == .dark ? 0.075 : 0.052)
+        }
+        return Color.primary.opacity(colorScheme == .dark ? 0.042 : 0.030)
+    }
+}
+
+/// Miniature commit-graph glyph illustrating Merge vs Rebase topology.
+private struct PullStrategyDiagram: View {
+    let option: PullPolicy
+    let selected: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Canvas { context, size in
+            let w: CGFloat = 88
+            let h: CGFloat = 26
+            let ox = (size.width - w) / 2
+            let oy = (size.height - h) / 2
+            func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x, y: oy + y) }
+
+            let baseStroke = colorScheme == .dark ? Color.white.opacity(0.32) : Color.black.opacity(0.24)
+            let baseNode = colorScheme == .dark ? Color.white.opacity(0.46) : Color.black.opacity(0.30)
+            let accent = selected ? Color.accentColor : (colorScheme == .dark ? Color.white.opacity(0.55) : Color.black.opacity(0.42))
+            let ring = selected ? (colorScheme == .dark ? Color(white: 0.18) : Color.white) : (colorScheme == .dark ? Color(white: 0.16) : Color(white: 0.94))
+
+            func drawDot(_ center: CGPoint, radius: CGFloat, fill: Color, halo: Bool = false) {
+                if halo {
+                    let outer = CGRect(x: center.x - radius - 1.3, y: center.y - radius - 1.3, width: (radius + 1.3) * 2, height: (radius + 1.3) * 2)
+                    context.fill(Path(ellipseIn: outer), with: .color(ring))
+                }
+                let rect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+                context.fill(Path(ellipseIn: rect), with: .color(fill))
+            }
+
+            switch option {
+            case .merge:
+                var mainLine = Path()
+                mainLine.move(to: pt(12, 19))
+                mainLine.addLine(to: pt(74, 19))
+                context.stroke(mainLine, with: .color(baseStroke), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+
+                var branchArc = Path()
+                branchArc.move(to: pt(30, 19))
+                branchArc.addCurve(to: pt(46, 7), control1: pt(37, 19), control2: pt(39, 7))
+                branchArc.addLine(to: pt(56, 7))
+                branchArc.addCurve(to: pt(74, 19), control1: pt(64, 7), control2: pt(66, 19))
+                context.stroke(branchArc, with: .color(accent), style: StrokeStyle(lineWidth: 1.65, lineCap: .round))
+
+                drawDot(pt(12, 19), radius: 2.8, fill: baseNode)
+                drawDot(pt(30, 19), radius: 2.8, fill: baseNode)
+                drawDot(pt(51, 7), radius: 2.9, fill: accent)
+                drawDot(pt(74, 19), radius: 3.3, fill: accent, halo: true)
+
+            case .rebase:
+                var baseLine = Path()
+                baseLine.move(to: pt(14, 13))
+                baseLine.addLine(to: pt(34, 13))
+                context.stroke(baseLine, with: .color(baseStroke), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+
+                var replayLine = Path()
+                replayLine.move(to: pt(34, 13))
+                replayLine.addLine(to: pt(74, 13))
+                context.stroke(replayLine, with: .color(accent), style: StrokeStyle(lineWidth: 1.75, lineCap: .round))
+
+                drawDot(pt(14, 13), radius: 2.8, fill: baseNode)
+                drawDot(pt(34, 13), radius: 2.8, fill: baseNode)
+                drawDot(pt(54, 13), radius: 2.9, fill: accent)
+                drawDot(pt(74, 13), radius: 3.3, fill: accent, halo: true)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
