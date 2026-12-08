@@ -11,6 +11,23 @@ private func stashWork(_ f: Fixture) async throws -> Stash {
     return try await f.repo.saveStash(options)
 }
 
+@Test func stashBlankMessagesUseLocalTimestamps() async throws {
+    let f = try await Fixture.make()
+    defer { f.clean() }
+    for snapshot in [false, true] {
+        try f.write("readme.txt", "draft\n")
+        var options = StashSaveOptions()
+        options.snapshot = snapshot
+        options.message = snapshot ? " \t\n" : ""
+        let stash = try await f.repo.saveStash(options)
+        let kind = snapshot ? "Snapshot" : "Stash"
+        let pattern = "^On main: GitPico \(kind): [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} [+-][0-9]{4}$"
+        #expect(stash.subject.range(of: pattern, options: .regularExpression) != nil)
+    }
+    try await f.repo.saveStash(message: "Color plan C")
+    #expect(try await f.repo.stashList().first?.subject == "On main: Color plan C")
+}
+
 @Test func stashApplyRestoresExactIndexAndPopKeepsOtherEntries() async throws {
     let f = try await Fixture.make(); defer { f.clean() }
     let stash = try await stashWork(f)

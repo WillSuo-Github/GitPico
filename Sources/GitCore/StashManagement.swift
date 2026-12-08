@@ -1,6 +1,19 @@
 import CryptoKit
 import Foundation
 
+private extension StashSaveOptions {
+    var resolvedMessage: String {
+        guard message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return message }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+        let kind = snapshot ? "Snapshot" : "Stash"
+        return "GitPico \(kind): \(formatter.string(from: Date()))"
+    }
+}
+
 extension GitRepository {
     public func stashList() async throws -> [Stash] {
         let output = try await GitProcess.run(["stash", "list", "-z", "--format=%H%x00%gd%x00%gs%x00%ct"], at: root)
@@ -35,8 +48,7 @@ extension GitRepository {
         _ = try await verifiedCommit("HEAD")
         for path in options.paths { try validateInspectionPath(path) }
         let before = try await stashList()
-        let message = options.message.isEmpty ? (options.snapshot ? "Snapshot from GitPico" : "Saved from GitPico") : options.message
-        var args = ["stash", "push", "-m", message]
+        var args = ["stash", "push", "-m", options.resolvedMessage]
         if options.includeUntracked { args.append("--include-untracked") }
         if options.keepIndex && !options.snapshot { args.append("--keep-index") }
         // Per-path literal magic avoids leaking global literal mode into stash's cleanup subprocesses.
