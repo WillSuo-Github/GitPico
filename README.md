@@ -79,4 +79,4 @@ The Xcode scheme's tests also run without opening app windows. Git integration t
 
 ## License
 
-GitPico is open source under the [MIT License](LICENSE).
+GitPico is source-available under the [PolyForm Shield License 1.0.0](LICENSE). You may freely use GitPico for personal and commercial work, but you may not use its source code to provide a competing product.
