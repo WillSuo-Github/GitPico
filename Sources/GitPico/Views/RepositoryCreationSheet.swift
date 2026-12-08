@@ -78,76 +78,73 @@ struct RepositoryCreationSheet: View {
             (!request.clone || !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                if request.clone { sourceCard }
-                destinationCard
-                if request.clone { optionsCard }
+        VStack(alignment: .leading, spacing: 14) {
+            SheetHeader(
+                request.clone ? "Clone Git Repository" : "Create Git Repository",
+                subtitle: request.clone
+                    ? "Download a repository to this Mac and open it in GitPico."
+                    : "Initialize an empty Git repository in a new local folder."
+            )
+
+            VStack(alignment: .leading, spacing: 0) {
+                if request.clone {
+                    sourceSection
+                    Divider().opacity(0.6)
+                }
+                destinationSection
+                if request.clone {
+                    Divider().opacity(0.6)
+                    optionsSection
+                }
             }
-            .padding(22)
-            Divider()
+            .sheetSurface(padding: 0, cornerRadius: 12)
+
             footer
-                .padding(.horizontal, 22)
-                .padding(.vertical, 14)
         }
-        .frame(width: 540)
+        .padding(.horizontal, 22)
+        .padding(.top, 20)
+        .padding(.bottom, 18)
+        .frame(width: 480)
     }
 
-    private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: request.clone ? "arrow.down.circle" : "plus.square.dashed")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.tint)
-                .frame(width: 36, height: 36)
-                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(request.clone ? "Clone Git Repository" : "Create Git Repository")
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                Text(request.clone
-                    ? String(localized: "Download a repository to this Mac and open it in GitPico.")
-                    : String(localized: "Initialize an empty Git repository in a new local folder."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    private var sourceCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionCaption("Source")
+    private var sourceSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Source")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.secondary)
             TextField("Repository URL or local path", text: $source)
                 .textFieldStyle(.roundedBorder)
+                .font(.system(size: 12))
             Text("Manage HTTPS accounts in Settings → Authentication. SSH uses your existing agent and host verification.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 14)
+        .padding(12)
     }
 
-    private var destinationCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionCaption("Destination")
-            HStack(spacing: 12) {
-                RepositoryGlyph(name: name.isEmpty ? "Git" : name, size: 34)
+    private var destinationSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Destination")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                RepositoryGlyph(name: name.isEmpty ? "Git" : name, size: 30)
                     .opacity(name.isEmpty ? 0.45 : 1)
                 TextField("Local folder name", text: Binding(get: { name }, set: { customName = $0 }))
                     .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
             }
             HStack(spacing: 8) {
                 Image(systemName: "folder")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                Text(Pico.abbreviated(parent.path))
-                    .font(.system(size: 12))
+                Text(destinationURL.map { Pico.abbreviated($0.path) } ?? Pico.abbreviated(parent.path))
+                    .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .help(parent.path)
+                    .help(destinationURL?.path ?? parent.path)
                 Spacer(minLength: 8)
                 Button("Choose…") {
                     let panel = NSOpenPanel()
@@ -158,44 +155,30 @@ struct RepositoryCreationSheet: View {
                 }
                 .controlSize(.small)
             }
-            if let destinationURL {
-                HStack(spacing: 6) {
-                    if destinationExists {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Pico.warning)
-                        Text("A folder already exists at \(Pico.abbreviated(destinationURL.path)). Choose a new folder name.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Pico.warning)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Text(Pico.abbreviated(destinationURL.path))
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
-                }
+            if let destinationURL, destinationExists {
+                SheetNoticeRow(
+                    icon: "exclamationmark.triangle.fill",
+                    text: String(localized: "A folder already exists at \(Pico.abbreviated(destinationURL.path)). Choose a new folder name."),
+                    tint: .primary,
+                    iconColor: Pico.warning
+                )
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 14)
+        .padding(12)
     }
 
-    private var optionsCard: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            SectionCaption("Options")
+    private var optionsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
             Toggle("Initialize submodules recursively", isOn: $recursive)
                 .toggleStyle(.checkbox)
             if recursive {
                 Toggle(isOn: $allowLocalTransport) {
                     Text("Allow local file transport for this clone and its submodules")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
                 .toggleStyle(.checkbox)
-                .padding(.leading, 20)
+                .padding(.leading, 18)
             }
             Toggle("Enable Git LFS for this clone", isOn: $enableLFS)
                 .toggleStyle(.checkbox)
@@ -204,20 +187,19 @@ struct RepositoryCreationSheet: View {
                     Toggle("Download LFS objects now", isOn: $downloadLFS)
                         .toggleStyle(.checkbox)
                     Text("Requires git-lfs. Turn off to clone pointer files and download objects later from Git LFS settings.")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.leading, 20)
+                .padding(.leading, 18)
             }
         }
-        .font(.system(size: 12.5))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 14)
+        .font(.system(size: 12))
+        .padding(12)
     }
 
     private var footer: some View {
-        HStack {
+        HStack(spacing: 8) {
             Spacer()
             Button("Cancel") { dismiss() }
                 .keyboardShortcut(.cancelAction)
@@ -236,5 +218,6 @@ struct RepositoryCreationSheet: View {
             .keyboardShortcut(.defaultAction)
             .disabled(!valid || store.isBusy)
         }
+        .padding(.top, 2)
     }
 }

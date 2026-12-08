@@ -260,3 +260,136 @@ struct SheetTitle: View {
         }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 }
+
+/// Clean macOS 26 sheet header matching the redesigned Pull sheet: crisp title, optional subtitle and trailing content.
+struct SheetHeader<Trailing: View>: View {
+    let title: LocalizedStringResource
+    var subtitle: LocalizedStringResource? = nil
+    var subtitleText: String? = nil
+    var icon: String? = nil
+    var tint: Color = .accentColor
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 28, height: 28)
+                    .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .lineLimit(2)
+                if let subtitleText, !subtitleText.isEmpty {
+                    Text(subtitleText)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension SheetHeader where Trailing == EmptyView {
+    init(_ title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil, subtitleText: String? = nil, icon: String? = nil, tint: Color = .accentColor) {
+        self.init(title: title, subtitle: subtitle, subtitleText: subtitleText, icon: icon, tint: tint) { EmptyView() }
+    }
+}
+
+/// Subtle rounded inset surface for grouped rows and controls inside modal sheets.
+struct SheetSurfaceModifier: ViewModifier {
+    var padding: CGFloat = 12
+    var cornerRadius: CGFloat = 11
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(colorScheme == .dark ? 0.055 : 0.032), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5))
+    }
+}
+
+extension View {
+    func sheetSurface(padding: CGFloat = 12, cornerRadius: CGFloat = 11) -> some View {
+        modifier(SheetSurfaceModifier(padding: padding, cornerRadius: cornerRadius))
+    }
+}
+
+/// Clean two-column key/value row for sheet summary surfaces.
+struct SheetInfoRow: View {
+    let label: LocalizedStringResource
+    let value: String
+    var icon: String? = nil
+    var monospaced = false
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 10)
+            HStack(spacing: 4.5) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                Text(value.isEmpty ? "—" : value)
+                    .font(.system(size: monospaced ? 11.5 : 12, weight: .medium, design: monospaced ? .monospaced : .default))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+}
+
+/// Quiet aligned notice line for sheet warnings and footnotes.
+struct SheetNoticeRow: View {
+    let icon: String
+    let text: String
+    var tint: Color = .secondary
+    var iconColor: Color? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 11))
+                .foregroundStyle(iconColor ?? tint)
+            Text(text)
+                .font(.system(size: 11.5))
+                .foregroundStyle(tint == .secondary ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary.opacity(0.85)))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Compact rounded badge for short commit hashes inside sheets.
+struct SheetHashBadge: View {
+    let hash: String
+    var length = 8
+    var body: some View {
+        Text(String(hash.prefix(length)))
+            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2.5)
+            .background(Color.primary.opacity(0.06), in: Capsule())
+            .textSelection(.enabled)
+    }
+}

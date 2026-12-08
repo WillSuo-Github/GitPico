@@ -30,14 +30,28 @@ struct ManagementSheet: View {
 struct RevisionField: View {
     let store: RepositoryStore
     @Binding var value: String
+    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
-        HStack {
-            TextField("Revision", text: $value).labelsHidden().accessibilityLabel("Revision")
+        HStack(spacing: 6) {
+            TextField("Revision", text: $value)
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Revision")
             Menu {
                 Button("HEAD") { value = "HEAD" }
                 ForEach(store.snapshot?.references ?? []) { ref in Button(ref.name) { value = ref.fullName } }
-            } label: { Image(systemName: "chevron.down") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        }.accessibilityElement(children: .contain)
+            } label: {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 22)
+                    .background(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.055), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+        }
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -48,10 +62,16 @@ struct ManagementFooter: View {
     let submit: () -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        HStack {
+        HStack(spacing: 8) {
             Spacer()
-            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(title, role: destructive ? .destructive : nil, action: submit).keyboardShortcut(.defaultAction).disabled(disabled)
+            Button("Cancel") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button(title, role: destructive ? .destructive : nil, action: submit)
+                .buttonStyle(.borderedProminent)
+                .tint(destructive ? Pico.deletion : nil)
+                .keyboardShortcut(.defaultAction)
+                .disabled(disabled)
         }
+        .padding(.top, 2)
     }
 }

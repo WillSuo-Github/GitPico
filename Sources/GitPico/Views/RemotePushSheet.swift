@@ -46,19 +46,31 @@ struct RemotePushSheet: View {
                                        back: { self.confirmation = nil },
                                        push: { store.runRemotePush(confirmation); dismiss() })
             } else {
-                VStack(alignment: .leading, spacing: 20) {
-                    PushSheetHeading(title: title, icon: deleting ? "trash" : "arrow.up") {
+                VStack(alignment: .leading, spacing: 14) {
+                    SheetHeader(title: title, icon: deleting ? "trash" : nil, tint: deleting ? Pico.deletion : .accentColor) {
                         if !deleting, let selectedSource, source != nil {
-                            Label(selectedSource.name, systemImage: selectedSource.isTag ? "tag" : "arrow.triangle.branch")
-                                .lineLimit(1).truncationMode(.middle).help(selectedSource.name)
+                            HStack(spacing: 4.5) {
+                                Image(systemName: selectedSource.isTag ? "tag" : "arrow.triangle.branch")
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                Text(selectedSource.name)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
+                            .help(selectedSource.name)
                         }
                     }
                     fields.disabled(checking || store.isBusy || store.isFetching)
                     if deleting {
                         Text("Deletes only this reference on the selected server. Existing local commits and references are retained.")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.system(size: 11.5)).foregroundStyle(.secondary)
                     }
-                    if let failure { Text(failure).font(.caption).foregroundStyle(Pico.deletion).textSelection(.enabled) }
+                    if let failure { Text(failure).font(.system(size: 11.5)).foregroundStyle(Pico.deletion).textSelection(.enabled) }
                     HStack(spacing: 8) {
                         if checking {
                             ProgressView().controlSize(.small)
@@ -69,10 +81,14 @@ struct RemotePushSheet: View {
                         Button(actionTitle, action: submit).buttonStyle(.borderedProminent)
                             .keyboardShortcut(.defaultAction).disabled(submitDisabled)
                     }
-                }.padding(24)
+                    .padding(.top, 2)
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 20)
+                .padding(.bottom, 18)
             }
         }
-        .frame(width: 460)
+        .frame(width: 440)
         .onAppear(perform: configure)
         .task(id: remoteID) {
             urls = []; pushURL = ""; failure = nil
@@ -173,23 +189,6 @@ struct RemotePushSheet: View {
     }
 }
 
-private struct PushSheetHeading<Subtitle: View>: View {
-    let title: LocalizedStringResource
-    let icon: String
-    @ViewBuilder var subtitle: Subtitle
-    var body: some View {
-        HStack(alignment: .top, spacing: 11) {
-            Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(.tint)
-                .frame(width: 30, height: 30)
-                .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 16, weight: .semibold))
-                subtitle.font(.system(size: 11)).foregroundStyle(.secondary)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-        }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-    }
-}
-
 struct RemotePushConfirmation: View {
     let preview: RemotePushPreview
     let busy: Bool
@@ -197,36 +196,50 @@ struct RemotePushConfirmation: View {
     let push: () -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            PushSheetHeading(title: preview.deletes ? "Delete Remote Reference" : "Force Push with Lease", icon: preview.deletes ? "trash" : "arrow.up") {
-                Label(preview.remote.name + "/" + shortDestination, systemImage: "cloud").lineLimit(2)
-            }
-            Label {
-                Text(preview.deletes ? String(localized: "Deletes only this reference on the selected server. Existing local commits and references are retained.") : String(localized: "Replaces the remote reference. Other users may still depend on its current history."))
-                    .font(.system(size: 12)).foregroundStyle(.primary)
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Pico.warning)
-            }.fixedSize(horizontal: false, vertical: true)
-            Label("The operation is rejected if the remote reference changes while you confirm.", systemImage: "lock.shield")
-                .font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            SheetHeader(
+                preview.deletes ? "Delete Remote Reference" : "Force Push with Lease",
+                subtitleText: preview.remote.name + "/" + shortDestination,
+                icon: preview.deletes ? "trash" : "exclamationmark.triangle.fill",
+                tint: preview.deletes ? Pico.deletion : Pico.warning
+            )
+            SheetNoticeRow(
+                icon: "exclamationmark.triangle.fill",
+                text: preview.deletes ? String(localized: "Deletes only this reference on the selected server. Existing local commits and references are retained.") : String(localized: "Replaces the remote reference. Other users may still depend on its current history."),
+                tint: .primary,
+                iconColor: Pico.warning
+            )
+            .sheetSurface(padding: 11)
+            SheetNoticeRow(
+                icon: "lock.shield",
+                text: String(localized: "The operation is rejected if the remote reference changes while you confirm.")
+            )
+            .padding(.horizontal, 2)
             DisclosureGroup("Details") {
-                Grid(alignment: .leading, verticalSpacing: 8) {
-                    GridRow { Text("Push URL"); Text(preview.pushURL).textSelection(.enabled) }
-                    GridRow { Text("Destination"); Text(preview.destination).textSelection(.enabled) }
-                    GridRow { Text("Server object"); Text(preview.remoteHash.map { String($0.prefix(12)) } ?? String(localized: "Does not exist yet")) }
+                Grid(alignment: .leading, verticalSpacing: 6) {
+                    GridRow { Text("Push URL").foregroundStyle(.secondary); Text(preview.pushURL).textSelection(.enabled) }
+                    GridRow { Text("Destination").foregroundStyle(.secondary); Text(preview.destination).textSelection(.enabled) }
+                    GridRow { Text("Server object").foregroundStyle(.secondary); Text(preview.remoteHash.map { String($0.prefix(12)) } ?? String(localized: "Does not exist yet")) }
                     if let source = preview.source {
-                        GridRow { Text("New object"); Text(String(source.hash.prefix(12))) }
+                        GridRow { Text("New object").foregroundStyle(.secondary); Text(String(source.hash.prefix(12))) }
                     }
-                }.font(.caption).foregroundStyle(.secondary).padding(.top, 8)
+                }
+                .font(.system(size: 11, design: .monospaced))
+                .padding(.top, 6)
             }
-            HStack {
+            .font(.system(size: 12))
+            HStack(spacing: 8) {
                 Button("Back", action: back).disabled(busy)
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(preview.deletes ? LocalizedStringResource("Delete") : LocalizedStringResource("Force Push"), role: .destructive, action: push)
                     .buttonStyle(.borderedProminent).tint(Pico.deletion).keyboardShortcut(.defaultAction).disabled(busy)
             }
-        }.padding(24)
+            .padding(.top, 2)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 20)
+        .padding(.bottom, 18)
     }
     private var shortDestination: String {
         for prefix in ["refs/heads/", "refs/tags/"] where preview.destination.hasPrefix(prefix) {

@@ -44,26 +44,28 @@ struct LocalChangesSheet: View {
                 DiscardLocalChangesPreview(
                     scope: $scope,
                     paths: discardPreviewPending ? [] : plan?.paths ?? [],
-                    loading: discardPreviewPending
+                    loading: discardPreviewPending,
+                    refreshDisabled: discardPreviewPending || store.isBusy,
+                    refresh: { Task { await prepare() } }
                 )
-                if let failure { Text(failure).font(.callout).foregroundStyle(.red).textSelection(.enabled) }
-                Divider()
+                if let failure { Text(failure).font(.system(size: 11.5)).foregroundStyle(Pico.deletion).textSelection(.enabled) }
                 HStack(spacing: 8) {
-                    Button("Refresh Preview") { Task { await prepare() } }
-                        .disabled(discardPreviewPending || store.isBusy)
                     Spacer()
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                     Button(title, role: .destructive) { submit() }
                         .buttonStyle(.borderedProminent)
-                        .tint(.red)
+                        .tint(Pico.deletion)
                         .disabled(discardPreviewPending || failure != nil || store.isBusy || plan == nil)
                 }
+                .padding(.top, 2)
             } else {
                 standardContent
             }
         }
-        .padding(isDiscard ? 24 : 22)
-        .frame(width: isDiscard ? 560 : 740)
+        .padding(.horizontal, 22)
+        .padding(.top, 20)
+        .padding(.bottom, 18)
+        .frame(width: isDiscard ? 500 : 720)
         .task(id: scope.rawValue + destination.rawValue + String(reverse)) { await prepare() }
     }
 
@@ -172,17 +174,17 @@ private struct DiscardLocalChangesPreview: View {
     @Binding var scope: DiscardScope
     let paths: [String]
     let loading: Bool
+    let refreshDisabled: Bool
+    let refresh: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SheetTitle("Discard Local Changes", icon: "trash")
-                .tint(.red)
+        VStack(alignment: .leading, spacing: 14) {
+            SheetHeader("Discard Local Changes", icon: "trash", tint: Pico.deletion)
 
             VStack(alignment: .leading, spacing: 8) {
                 ViewThatFits(in: .horizontal) {
                     scopePicker
                         .pickerStyle(.segmented)
-                        .controlSize(.large)
                         .fixedSize(horizontal: true, vertical: false)
                     scopePicker
                         .pickerStyle(.radioGroup)
@@ -192,7 +194,7 @@ private struct DiscardLocalChangesPreview: View {
                 Text(scope == .unstaged
                      ? "Restore the selected files to their staged contents. Staged changes stay in the index."
                      : "Restore the selected files and their index entries to HEAD. New files will be removed.")
-                    .font(.callout)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -200,16 +202,18 @@ private struct DiscardLocalChangesPreview: View {
             if loading {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
-                    Text("Preparing preview…").font(.callout).foregroundStyle(.secondary)
+                    Text("Preparing preview…").font(.system(size: 12)).foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
             } else if !paths.isEmpty {
-                DiscardAffectedFiles(paths: paths)
+                DiscardAffectedFiles(paths: paths, refreshDisabled: refreshDisabled, refresh: refresh)
 
-                Label("A local recovery backup is saved before applying this operation.", systemImage: "checkmark.shield")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                SheetNoticeRow(
+                    icon: "checkmark.shield",
+                    text: String(localized: "A local recovery backup is saved before applying this operation."),
+                    iconColor: .secondary
+                )
+                .padding(.horizontal, 2)
             }
         }
     }
@@ -225,14 +229,30 @@ private struct DiscardLocalChangesPreview: View {
 
 private struct DiscardAffectedFiles: View {
     let paths: [String]
+    let refreshDisabled: Bool
+    let refresh: () -> Void
     private let visibleRows = 5
-    private let rowHeight: CGFloat = 44
+    private let rowHeight: CGFloat = 38
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("\(paths.count) affected files")
-                .font(.callout.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Text("\(paths.count) affected files")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button(action: refresh) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(refreshDisabled)
+                .help("Refresh Preview")
+                .accessibilityLabel("Refresh Preview")
+            }
 
             VStack(spacing: 0) {
                 if paths.count > visibleRows {
@@ -242,9 +262,9 @@ private struct DiscardAffectedFiles: View {
                     rows
                 }
             }
-            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 9))
-            .clipShape(RoundedRectangle(cornerRadius: 9))
-            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.quaternary, lineWidth: 1) }
+            .background(Color.primary.opacity(colorScheme == .dark ? 0.055 : 0.032), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5) }
         }
     }
 
@@ -254,7 +274,7 @@ private struct DiscardAffectedFiles: View {
                 DiscardAffectedFileRow(path: path)
                     .frame(height: rowHeight)
                     .overlay(alignment: .top) {
-                        if path != paths.first { Divider().padding(.horizontal, 12) }
+                        if path != paths.first { Divider().opacity(0.6).padding(.horizontal, 12) }
                     }
             }
         }

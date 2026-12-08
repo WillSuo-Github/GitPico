@@ -10,27 +10,73 @@ struct RemoteEditSheet: View {
     @State private var fetch = ""
     @State private var push = ""
     @Environment(\.dismiss) private var dismiss
-    var title: LocalizedStringResource { action == .remove ? "Remove Remote" : action == .rename ? "Rename Remote" : remote == nil ? "Add Remote Repository" : "Edit Remote Repository" }
+    @Environment(\.colorScheme) private var colorScheme
+
+    var title: LocalizedStringResource {
+        action == .remove ? "Remove Remote" : action == .rename ? "Rename Remote" : remote == nil ? "Add Remote Repository" : "Edit Remote Repository"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            SheetTitle(title)
+        VStack(alignment: .leading, spacing: 14) {
+            SheetHeader(
+                title,
+                icon: action == .remove ? "trash" : nil,
+                tint: action == .remove ? Pico.deletion : .accentColor
+            )
+
             if action == .remove, let remote {
-                LabeledContent("Name", value: remote.name)
-                Text(remote.fetchURL).font(.callout).textSelection(.enabled)
-                Text("Removes the local remote configuration and its tracking references. The server and its branches are unaffected. Configuration and reference recovery records are retained.").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    SheetInfoRow(label: "Name", value: remote.name, icon: "cloud")
+                    Divider().opacity(0.6)
+                    Text(remote.fetchURL)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .sheetSurface(padding: 12)
+                Text("Removes the local remote configuration and its tracking references. The server and its branches are unaffected. Configuration and reference recovery records are retained.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 2)
             } else {
-                TextField("Name", text: $name).disabled(remote != nil && action == .edit)
-                if action == .edit {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Fetch URLs").font(.callout)
-                        TextEditor(text: $fetch).environment(\.layoutDirection, .leftToRight).font(.system(size: 12, design: .monospaced)).frame(height: 65).border(.quaternary)
-                        Text("Push URLs (optional)").font(.callout)
-                        TextEditor(text: $push).environment(\.layoutDirection, .leftToRight).font(.system(size: 12, design: .monospaced)).frame(height: 65).border(.quaternary)
-                        Text("One URL per line. Without push URLs, Git uses the fetch URL. Existing fetch mappings and other remote settings are preserved.").font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Name")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        TextField("Name", text: $name)
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .disabled(remote != nil && action == .edit)
+                    }
+                    if action == .edit {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Fetch URLs")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            roundedEditor($fetch, height: 64)
+                        }
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Push URLs (optional)")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            roundedEditor($push, height: 56)
+                        }
+                        Text("One URL per line. Without push URLs, Git uses the fetch URL. Existing fetch mappings and other remote settings are preserved.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            ManagementFooter(title: action == .edit ? (remote == nil ? "Add Remote" : "Save Remote") : title, disabled: store.isBusy || store.isFetching || (action != .remove && name.isEmpty) || (action == .edit && fetch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty), destructive: action == .remove) {
+
+            ManagementFooter(
+                title: action == .edit ? (remote == nil ? "Add Remote" : "Save Remote") : title,
+                disabled: store.isBusy || store.isFetching || (action != .remove && name.isEmpty) || (action == .edit && fetch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty),
+                destructive: action == .remove
+            ) {
                 let name = name, fetch = fetch.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }, push = push.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }, remote = remote, action = action
                 store.perform("\(title)…") { repository in
                     switch action {
@@ -40,10 +86,30 @@ struct RemoteEditSheet: View {
                     case .rename: if let remote { try await repository.renameRemote(remote, to: name) }
                     case .remove: if let remote { try await repository.removeRemote(remote) }
                     }
-                }; dismiss()
+                }
+                dismiss()
             }
-        }.padding(24).frame(width: 560)
-        .onAppear { name = remote?.name ?? ""; fetch = remote?.fetchURLs.joined(separator: "\n") ?? ""; push = remote?.pushURLs.joined(separator: "\n") ?? "" }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 20)
+        .padding(.bottom, 18)
+        .frame(width: action == .edit ? 480 : 420)
+        .onAppear {
+            name = remote?.name ?? ""
+            fetch = remote?.fetchURLs.joined(separator: "\n") ?? ""
+            push = remote?.pushURLs.joined(separator: "\n") ?? ""
+        }
+    }
+
+    private func roundedEditor(_ text: Binding<String>, height: CGFloat) -> some View {
+        TextEditor(text: text)
+            .environment(\.layoutDirection, .leftToRight)
+            .font(.system(size: 11.5, design: .monospaced))
+            .scrollContentBackground(.hidden)
+            .padding(6)
+            .frame(height: height)
+            .background(Color(nsColor: .textBackgroundColor).opacity(colorScheme == .dark ? 0.65 : 0.95), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.12), lineWidth: 0.5))
     }
 }
 
@@ -71,22 +137,41 @@ struct RemoteFetchSheet: View {
     var body: some View {
         let scope = usesSavedScope ? $savedAllRemotes : $allRemotesForThisSheet
         let allRemotes = scope.wrappedValue
-        VStack(alignment: .leading, spacing: 16) {
-            SheetTitle("Fetch Remote Repository", icon: "arrow.down.circle")
-            Picker("Remote", selection: $name) {
-                ForEach(store.managedRemotes) { Text($0.name).tag($0.name) }
+        VStack(alignment: .leading, spacing: 14) {
+            SheetHeader(
+                "Fetch Remote Repository",
+                subtitle: "Fetch updates remote-tracking references without merging or changing your working files."
+            )
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Label("Remote", systemImage: "cloud")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 10)
+                    Picker("Remote", selection: $name) {
+                        ForEach(store.managedRemotes) { Text($0.name).tag($0.name) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(allRemotes)
+                }
+                Divider().opacity(0.6)
+                Toggle("All Remotes", isOn: scope)
+                    .toggleStyle(.checkbox)
+                    .font(.system(size: 12))
             }
-            .disabled(allRemotes)
-            Toggle("All Remotes", isOn: scope)
-                .toggleStyle(.checkbox)
-            Text("Fetch updates remote-tracking references without merging or changing your working files.")
-                .font(.callout).foregroundStyle(.secondary)
+            .sheetSurface(padding: 12)
 
             ManagementFooter(title: "Fetch", disabled: !store.canFetch || store.managedRemotes.isEmpty || (!allRemotes && selectedRemote == nil)) {
                 store.runRemoteFetch(allRemotes ? nil : selectedRemote, options: options)
                 dismiss()
             }
-        }.padding(24).frame(width: 460)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 20)
+        .padding(.bottom, 18)
+        .frame(width: 400)
     }
 }
 
