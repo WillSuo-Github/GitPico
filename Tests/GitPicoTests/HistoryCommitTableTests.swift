@@ -266,6 +266,48 @@ import UniformTypeIdentifiers
     #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
 }
 
+@Test @MainActor func historyHeadBadgeVerticallyCentersSymbolAndLabel() async throws {
+    let f = try await PreviewFixture.make(commits: 5, branches: 1); defer { f.clean() }
+    f.store.navigate(.history); await f.store.historyTask?.value
+    let coordinator = HistoryCommitTable.Coordinator()
+    let scroll = coordinator.makeView()
+    let window = RepositoryNativeWindow(tabID: UUID(), permitsPresentation: false)
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.setContentSize(NSSize(width: 420, height: 220))
+    window.contentView = scroll
+    defer { window.contentView = nil; window.close() }
+    coordinator.update(HistoryCommitTable(store: f.store, presentation: f.store.historyPresentation, grouped: false, compact: false, showGraph: true, canModifyHistory: true, selection: nil, reveal: nil))
+    scroll.layoutSubtreeIfNeeded()
+    let cell = try #require(coordinator.table.view(atColumn: 0, row: 0, makeIfNecessary: true))
+    let badgeField = try #require(cell.subviews.compactMap { $0 as? NSTextField }.first { !$0.isHidden && $0.stringValue.hasPrefix("HEAD") })
+    let bitmap = try #require(cell.bitmapImageRepForCachingDisplay(in: cell.bounds))
+    cell.cacheDisplay(in: cell.bounds, to: bitmap)
+    let scale = CGFloat(bitmap.pixelsWide) / cell.bounds.width
+    let pillTopPt = badgeField.frame.minY - 2
+    let pillBottomPt = pillTopPt + 15
+    let pillMidY = (pillTopPt + pillBottomPt) / 2 * scale - 0.5
+    let yRange = Int(floor(pillTopPt * scale))..<min(bitmap.pixelsHigh, Int(ceil(pillBottomPt * scale)))
+    func whiteBounds(xMinPt: CGFloat, xMaxPt: CGFloat) -> (top: Int, bottom: Int)? {
+        var top = Int.max, bottom = -1
+        for x in max(0, Int(floor(xMinPt * scale)))..<min(bitmap.pixelsWide, Int(ceil(xMaxPt * scale))) {
+            for y in yRange {
+                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if c.redComponent > 0.78 && c.greenComponent > 0.78 && c.blueComponent > 0.78 {
+                    top = min(top, y); bottom = max(bottom, y)
+                }
+            }
+        }
+        return bottom >= top ? (top, bottom) : nil
+    }
+    let iconBounds = try #require(whiteBounds(xMinPt: badgeField.frame.minX - 16, xMaxPt: badgeField.frame.minX - 1))
+    let textBounds = try #require(whiteBounds(xMinPt: badgeField.frame.minX, xMaxPt: badgeField.frame.maxX))
+    let iconMid = CGFloat(iconBounds.top + iconBounds.bottom) / 2
+    let textMid = CGFloat(textBounds.top + textBounds.bottom) / 2
+    #expect(abs(iconMid - pillMidY) <= 0.75 * scale, "Badge icon midY \(iconMid) drifted from pill midY \(pillMidY)")
+    #expect(abs(textMid - pillMidY) <= 0.75 * scale, "Badge text midY \(textMid) drifted from pill midY \(pillMidY)")
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}
+
 @Test func legacyNavigationBookmarkDecodesWithoutScrollOffset() throws {
     let legacyJSON = #"{"search":"fix","options":{"limit":500,"query":"fix","firstParent":false,"sortByDate":false},"commitHash":"abc123"}"#
     let decoded = try JSONDecoder().decode(NavigationBookmark.self, from: Data(legacyJSON.utf8))

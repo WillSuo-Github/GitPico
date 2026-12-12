@@ -481,7 +481,9 @@ private final class HistoryCommitCell: NSTableCellView {
         let reserve = firstBadge.isEmpty ? 0 : bounds.width - firstBadge.minX - 12 + 6
         subjectLabel.frame = NSRect(x: x, y: top, width: max(0, bounds.width - 12 - x - reserve), height: 17)
         badgeLabel.isHidden = badge.isEmpty
-        badgeLabel.frame = NSRect(x: badge.minX + 16, y: badge.minY + 1, width: max(0, badge.width - 19), height: 13)
+        // NSTextField draws from the top of its frame and reserves descender space below the baseline;
+        // offset by 2pt so cap-height glyphs align visually with the 15pt capsule and badge icon.
+        badgeLabel.frame = NSRect(x: badge.minX + 16, y: badge.minY + 2, width: max(0, badge.width - 19), height: 12)
         for label in [authorLabel, hashLabel, dateLabel] { label.isHidden = content.compact }
         if !content.compact {
             let available = max(0, bounds.width - 12 - x)
@@ -561,8 +563,18 @@ private final class HistoryCommitCell: NSTableCellView {
         drawBadgeSymbol(badge.isTag ? "tag.fill" : badge.isHead ? "smallcircle.filled.circle" : "arrow.triangle.branch", in: rect, color: ink)
     }
     private func drawBadgeSymbol(_ symbol: String, in rect: NSRect, color: NSColor) {
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        image?.withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))?.withSymbolConfiguration(.init(paletteColors: [color]))?.draw(in: NSRect(x: rect.minX + 4, y: rect.minY + 3, width: 9, height: 9), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        let configuration = NSImage.SymbolConfiguration(pointSize: 9.5, weight: .semibold, scale: .small)
+            .applying(.init(paletteColors: [color]))
+        guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration) else { return }
+        let size = image.size
+        let glyph = NSRect(
+            x: round((rect.minX + 8.5 - size.width / 2) * 2) / 2,
+            y: round((rect.midY - size.height / 2) * 2) / 2,
+            width: size.width,
+            height: size.height
+        )
+        image.draw(in: glyph, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 
     private func drawSyncSymbol(_ symbol: String, in rect: NSRect, color: NSColor) {
