@@ -86,12 +86,39 @@ import Testing
     let remotePage = try await f.repo.historyPage(at: f.repo.resolveHistory(upstream))
     #expect(remotePage.outgoingHashes.isEmpty && remotePage.incomingHashes.isEmpty)
 
+    // In All Branches, mark only the current branch's incoming/outgoing commits without
+    // graying out unrelated local branches or other remote refs.
+    try await f.git(["checkout", "-b", "topic", "HEAD~2"])
+    try await f.git(["commit", "--allow-empty", "-m", "Topic only"])
+    try await f.git(["checkout", "--detach", "HEAD~1"])
+    try await f.git(["commit", "--allow-empty", "-m", "Other remote"])
+    try await f.git(["update-ref", "refs/remotes/team/other", "HEAD"])
+    try await f.git(["checkout", "main"])
+    let allRevision = try await f.repo.resolveHistory(nil)
+    let allPage = try await f.repo.historyPage(at: allRevision)
+    #expect(allPage.incomingHashes == page.incomingHashes)
+    #expect(allPage.outgoingHashes == Set(outgoing.map(\.hash)))
+    let topicCommit = try #require(allPage.commits.first { $0.subject == "Topic only" })
+    let otherRemoteCommit = try #require(allPage.commits.first { $0.subject == "Other remote" })
+    #expect(!allPage.incomingHashes.contains(topicCommit.hash) && !allPage.outgoingHashes.contains(topicCommit.hash))
+    #expect(!allPage.incomingHashes.contains(otherRemoteCommit.hash) && !allPage.outgoingHashes.contains(otherRemoteCommit.hash))
+
+    // Detached HEAD has no active tracking branch in All Branches.
+    try await f.git(["checkout", "--detach"])
+    let detachedAllPage = try await f.repo.historyPage(at: f.repo.resolveHistory(nil))
+    #expect(detachedAllPage.incomingHashes.isEmpty && detachedAllPage.outgoingHashes.isEmpty)
+    try await f.git(["checkout", "main"])
+
     try await f.git(["update-ref", "-d", upstream])
     let gone = try await f.repo.resolveHistory(local)
     #expect(gone.identity != diverged.identity)
     let gonePage = try await f.repo.historyPage(at: gone)
     #expect(gonePage.commits.map(\.subject) == ["Outgoing two", "Outgoing one", "Initial | commit"])
     #expect(gonePage.outgoingHashes.isEmpty && gonePage.incomingHashes.isEmpty)
+    let goneAll = try await f.repo.resolveHistory(nil)
+    #expect(goneAll.identity != allRevision.identity)
+    let goneAllPage = try await f.repo.historyPage(at: goneAll)
+    #expect(goneAllPage.outgoingHashes.isEmpty && goneAllPage.incomingHashes.isEmpty)
 }
 @Test func historyReadHonorsCancellationBeforeLaunching() async throws {
     let f = try await Fixture.make(); defer { f.clean() }

@@ -13,10 +13,23 @@ public struct HistoryRevision: Sendable {
              trackingComparisonTips: hash == upstreamHash ? nil : (hash, upstreamHash))
     }
     public static func all(references: [Reference], head: HeadPosition) -> Self {
-        let signature = references.sorted { $0.fullName < $1.fullName }.map { $0.fullName + ":" + $0.hash + ($0.isCurrent ? ":HEAD" : "") }.joined(separator: "\n") + "\n" + head.branch + ":" + (head.hash ?? "")
+        let signature = references.sorted { $0.fullName < $1.fullName }
+            .map { $0.fullName + ":" + $0.hash + ($0.isCurrent ? ":HEAD" : "") + ($0.upstream.isEmpty ? "" : ":" + $0.upstream) }
+            .joined(separator: "\n") + "\n" + head.branch + ":" + (head.hash ?? "")
         let identity = SHA256.hash(data: Data(signature.utf8)).map { String(format: "%02x", $0) }.joined()
+        let tracking: (local: String, upstream: String)?
+        if let localHash = head.hash,
+           let current = references.first(where: \.isCurrent),
+           !current.upstream.isEmpty,
+           let upstream = references.first(where: { $0.fullName == current.upstream || $0.fullName == "refs/remotes/" + current.upstream })
+               ?? references.first(where: { $0.isLocal && $0.name == current.upstream }),
+           upstream.hash != localHash {
+            tracking = (localHash, upstream.hash)
+        } else {
+            tracking = nil
+        }
         return Self(identity: identity, hashes: Array(Set(references.map(\.hash) + [head.hash].compactMap { $0 })).sorted(),
-                    trackingComparisonTips: nil)
+                    trackingComparisonTips: tracking)
     }
 }
 public struct CommitHistoryPage: Sendable {
@@ -82,30 +95,31 @@ extension GitRepository {
         guard let tracking = revision.trackingComparisonTips, !visible.isEmpty else {
             return CommitHistoryPage(commits: visible, hasMore: hasMore, totalCount: total)
         }
-        async let incoming = historyHashes(visible, unreachableFrom: tracking.local)
-        async let outgoing = historyHashes(visible, unreachableFrom: tracking.upstream)
+        async let incoming = historyHashes(visible, reachableFrom: tracking.upstream, excluding: tracking.local)
+        async let outgoing = historyHashes(visible, reachableFrom: tracking.local, excluding: tracking.upstream)
         return try await CommitHistoryPage(commits: visible, hasMore: hasMore, totalCount: total,
                                            incomingHashes: incoming, outgoingHashes: outgoing)
     }
 
-    private func historyHashes(_ commits: [Commit], unreachableFrom tip: String) async throws -> Set<String> {
+    private func historyHashes(_ commits: [Commit], reachableFrom include: String, excluding exclude: String) async throws -> Set<String> {
         let visible = Set(commits.map(\.hash))
-        // The page contains commits reachable from either tip. Remove everything
-        // reachable from the given tip, regardless of sort order or search filters.
-        let input = commits.map(\.hash).joined(separator: "\n") + "\n^" + tip + "\n"
+        // Scope to commits reachable from `include` and not from `exclude`, so multi-branch
+        // views ("All Branches") only mark current-branch incoming/outgoing commits.
+        let input = include + "\n^" + exclude + "\n"
         do {
             let output = try await GitProcess.run(["rev-list", "--stdin"], at: root, input: Data(input.utf8), cancellable: true)
             return Set(output.text.split(separator: "\n").lazy.map(String.init).filter { visible.contains($0) })
         } catch let failure as GitFailure where failure.reason == .outputLimitExceeded {
-            // A very old filtered page can be separated from the tip by
-            // more history than fits in a bounded process result.
-            var unmatched: Set<String> = []
+            var matched: Set<String> = []
             for commit in commits {
-                let result = try await GitProcess.run(["merge-base", "--is-ancestor", commit.hash, tip],
-                                                      at: root, allowed: [0, 1], cancellable: true)
-                if result.status == 1 { unmatched.insert(commit.hash) }
+                let isReachable = try await GitProcess.run(["merge-base", "--is-ancestor", commit.hash, include],
+                                                           at: root, allowed: [0, 1], cancellable: true)
+                guard isReachable.status == 0 else { continue }
+                let isExcluded = try await GitProcess.run(["merge-base", "--is-ancestor", commit.hash, exclude],
+                                                          at: root, allowed: [0, 1], cancellable: true)
+                if isExcluded.status == 1 { matched.insert(commit.hash) }
             }
-            return unmatched
+            return matched
         }
     }
 }

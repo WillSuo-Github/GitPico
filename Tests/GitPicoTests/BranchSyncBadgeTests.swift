@@ -100,6 +100,15 @@ import Testing
     #expect(f.store.commitDetail?.message.hasPrefix("Remote 3") == true)
     let snapshot = try #require(f.store.snapshot), current = try #require(snapshot.references.first { $0.isCurrent })
     let other = try #require(snapshot.references.first { $0.isLocal && !$0.isCurrent })
+    f.store.navigate(.history); await f.store.historyTask?.value; await f.store.detailTask?.value
+    let allCommits = f.store.visibleCommits
+    #expect(f.store.historyPresentation.page.incomingHashes == Set(allCommits.filter { $0.subject.hasPrefix("Remote ") }.map(\.hash)))
+    #expect(f.store.historyPresentation.page.outgoingHashes == Set(allCommits.filter { $0.subject.hasPrefix("Local ") }.map(\.hash)))
+    let allIncomingRow = try #require(allCommits.firstIndex { $0.decorations.contains("origin/main") })
+    let allOutgoingRow = try #require(allCommits.firstIndex { $0.decorations.contains("HEAD -> main") })
+    updateTable()
+    #expect(tooltip(row: allIncomingRow).contains(pendingPull))
+    #expect(tooltip(row: allOutgoingRow).contains(pendingPush))
     f.store.navigate(.reference(other.fullName)); await f.store.historyTask?.value; await f.store.detailTask?.value
     #expect(try status().text == "HEAD | ↑2 ↓3")
     #expect(BranchSyncStatus.current(other, snapshot: f.store.snapshot) == nil)
