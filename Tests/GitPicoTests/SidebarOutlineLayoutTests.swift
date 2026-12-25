@@ -135,3 +135,161 @@ import Testing
     #expect(collapsedRows < expandedRows && collapsedRows >= 10)
     #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
 }
+
+@Test @MainActor func collapsedBranchFoldersAndSectionShowHeadBadgeOnlyWhileCollapsed() async throws {
+    let fixture = try await WorkingAppFixture.make(); defer { fixture.clean() }
+    let root = await fixture.repository.root
+    let origin = fixture.root.appendingPathComponent("FolderHeadOrigin.git")
+    _ = try await GitProcess.run(["init", "--bare", origin.path], at: fixture.root)
+    _ = try await GitProcess.run(["remote", "add", "origin", origin.path], at: root)
+    _ = try await GitProcess.run(["checkout", "-b", "feature/auth/oauth"], at: root)
+    _ = try await GitProcess.run(["push", "-u", "origin", "feature/auth/oauth"], at: root)
+    _ = try await GitProcess.run(["commit", "--allow-empty", "-m", "Ahead commit"], at: root)
+    _ = try await GitProcess.run(["branch", "feature/auth/session"], at: root)
+    _ = try await GitProcess.run(["branch", "feature/billing"], at: root)
+    try await fixture.sync()
+
+    let refs = try #require(fixture.store.snapshot?.references)
+    let model = SidebarOutline.make(SidebarOutlineInput(references: refs, remotes: ["origin"], pinned: [], archived: [], filter: ""))
+    let featureNode = try #require(model.branches.first { $0.name == "feature" })
+    #expect(featureNode.currentReference?.name == "feature/auth/oauth")
+    let authNode = try #require(featureNode.children?.first { $0.name == "auth" })
+    #expect(authNode.currentReference?.name == "feature/auth/oauth")
+    let billingNode = try #require(featureNode.children?.first { $0.name == "billing" })
+    #expect(billingNode.currentReference == nil)
+    #expect(model.currentInBranches?.name == "feature/auth/oauth")
+    #expect(model.currentInArchived == nil)
+
+    let defaultsName = "GitPico-folder-head-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: defaultsName))
+    defer { defaults.removePersistentDomain(forName: defaultsName) }
+    defaults.set(true, forKey: "sidebar.branchesExpanded")
+    defaults.set(false, forKey: "sidebar.remotesExpanded")
+    defaults.set(false, forKey: "sidebar.tagsExpanded")
+    defaults.set(false, forKey: "sidebar.relatedExpanded")
+    defaults.set(false, forKey: "sidebar.toolsExpanded")
+
+    let host = NSHostingView(rootView: SidebarView(store: fixture.store).defaultAppStorage(defaults).frame(width: 278, height: 520).background(Color(nsColor: .windowBackgroundColor)))
+    let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 278, height: 520), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: .aqua)
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+
+    func findOutline(_ view: NSView) -> NSOutlineView? {
+        if let outline = view as? NSOutlineView { return outline }
+        return view.subviews.lazy.compactMap { findOutline($0) }.first
+    }
+    func settle(until condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(4)
+        while ContinuousClock.now < deadline {
+            host.layoutSubtreeIfNeeded()
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(condition(), "Sidebar outline state did not settle")
+    }
+    func isGroupRow(_ row: Int, in outline: NSOutlineView) -> Bool {
+        guard let item = outline.item(atRow: row) else { return false }
+        return outline.delegate?.outlineView?(outline, isGroupItem: item) ?? false
+    }
+    func expandableRows(atLevel level: Int, in outline: NSOutlineView) -> [Int] {
+        (0..<outline.numberOfRows).filter { row in
+            guard let item = outline.item(atRow: row) else { return false }
+            return !isGroupRow(row, in: outline) && outline.level(forRow: row) == level && outline.isExpandable(item)
+        }
+    }
+    func toggleDisclosure(at row: Int, in outline: NSOutlineView) async throws {
+        let rowView = try #require(outline.rowView(atRow: row, makeIfNecessary: true))
+        let button = try #require(rowView.subviews.first { $0 is NSButton } as? NSButton)
+        button.performClick(nil)
+        try await Task.sleep(for: .milliseconds(320))
+        host.layoutSubtreeIfNeeded()
+    }
+    func renderBitmap(_ captureName: String? = nil) throws -> NSBitmapImageRep {
+        host.layoutSubtreeIfNeeded()
+        let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: image)
+        if let captureName, let path = ProcessInfo.processInfo.environment["GITPICO_FOLDER_HEAD_CAPTURE"] {
+            let folder = URL(fileURLWithPath: path)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try #require(image.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(captureName + ".png"))
+        }
+        return image
+    }
+    /// Count chroma-saturated accent pixels in the trailing badge area of an outline row.
+    func trailingBadgePixels(row: Int, in outline: NSOutlineView, bitmap: NSBitmapImageRep) -> Int {
+        let rect = outline.convert(outline.rect(ofRow: row), to: host)
+        let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+        let xStart = max(0, Int(floor((rect.maxX - 110) * scale)))
+        let xEnd = min(bitmap.pixelsWide, Int(ceil((rect.maxX - 10) * scale)))
+        let topPt = host.isFlipped ? rect.minY : (host.bounds.height - rect.maxY)
+        let bottomPt = host.isFlipped ? rect.maxY : (host.bounds.height - rect.minY)
+        let yTop = max(0, Int(floor(topPt * scale)))
+        let yBottom = min(bitmap.pixelsHigh, Int(ceil(bottomPt * scale)))
+        var count = 0
+        for y in yTop..<yBottom {
+            for x in xStart..<xEnd {
+                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let chroma = max(c.redComponent, c.greenComponent, c.blueComponent) - min(c.redComponent, c.greenComponent, c.blueComponent)
+                if chroma > 0.18 { count += 1 }
+            }
+        }
+        return count
+    }
+
+    try await settle { findOutline(host).map { expandableRows(atLevel: 1, in: $0).count >= 2 } == true }
+    let outline = try #require(findOutline(host))
+    let initialRows = outline.numberOfRows
+    let branchesHeaderRow = try #require((0..<outline.numberOfRows).filter { isGroupRow($0, in: outline) }.dropFirst().first)
+    let featureRow = try #require(expandableRows(atLevel: 1, in: outline).first)
+
+    // 1. Collapsed top-level folder `feature` shows the dashed HEAD badge; section header does not.
+    let img1 = try renderBitmap("1-folder-collapsed-light")
+    let featureCollapsedPixels = trailingBadgePixels(row: featureRow, in: outline, bitmap: img1)
+    #expect(featureCollapsedPixels > 40)
+    #expect(trailingBadgePixels(row: branchesHeaderRow, in: outline, bitmap: img1) == 0)
+
+    // 2. Expanding `feature` removes the badge from `feature` and moves it to collapsed child folder `auth`.
+    try await toggleDisclosure(at: featureRow, in: outline)
+    try await settle { outline.numberOfRows == initialRows + 2 && expandableRows(atLevel: 2, in: outline).count == 1 }
+    let authRow = try #require(expandableRows(atLevel: 2, in: outline).first)
+    let img2 = try renderBitmap("2-subfolder-collapsed-light")
+    let authCollapsedPixels = trailingBadgePixels(row: authRow, in: outline, bitmap: img2)
+    #expect(trailingBadgePixels(row: featureRow, in: outline, bitmap: img2) == 0)
+    #expect(authCollapsedPixels > 40)
+
+    // 3. Expanding `auth` removes the badge from both folders and shows the solid HEAD badge on leaf `oauth`.
+    try await toggleDisclosure(at: authRow, in: outline)
+    try await settle { outline.numberOfRows == initialRows + 4 }
+    let oauthRow = authRow + 1
+    let img3 = try renderBitmap("3-leaf-expanded-light")
+    let oauthSolidPixels = trailingBadgePixels(row: oauthRow, in: outline, bitmap: img3)
+    #expect(trailingBadgePixels(row: featureRow, in: outline, bitmap: img3) == 0)
+    #expect(trailingBadgePixels(row: authRow, in: outline, bitmap: img3) == 0)
+    // Solid capsule fills far more saturated accent pixels than the hollow dashed badge.
+    #expect(oauthSolidPixels > featureCollapsedPixels * 2)
+
+    // 4. Collapsing `auth` restores the dashed HEAD badge on `auth` (verified in Dark appearance too).
+    try await toggleDisclosure(at: authRow, in: outline)
+    try await settle { outline.numberOfRows == initialRows + 2 }
+    window.appearance = NSAppearance(named: .darkAqua)
+    host.needsDisplay = true
+    try await Task.sleep(for: .milliseconds(80))
+    let img4 = try renderBitmap("4-subfolder-collapsed-dark")
+    #expect(trailingBadgePixels(row: featureRow, in: outline, bitmap: img4) == 0)
+    #expect(trailingBadgePixels(row: authRow, in: outline, bitmap: img4) > 40)
+
+    // 5. Collapsing the Branches section header moves the dashed HEAD badge onto the Branches header.
+    defaults.set(false, forKey: "sidebar.branchesExpanded")
+    try await settle { outline.numberOfRows < initialRows }
+    try await Task.sleep(for: .milliseconds(220))
+    let img5Dark = try renderBitmap("5-section-collapsed-dark")
+    #expect(trailingBadgePixels(row: branchesHeaderRow, in: outline, bitmap: img5Dark) > 40)
+    window.appearance = NSAppearance(named: .aqua)
+    host.needsDisplay = true
+    try await Task.sleep(for: .milliseconds(80))
+    let img5Light = try renderBitmap("5-section-collapsed-light")
+    #expect(trailingBadgePixels(row: branchesHeaderRow, in: outline, bitmap: img5Light) > 40)
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}

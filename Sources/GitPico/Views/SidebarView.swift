@@ -8,6 +8,7 @@ struct SidebarView: View {
     private var statusBarInset: CGFloat { store.destination == .workingCopy ? 0 : windowStatusBarInset }
     private static let filterBarHeight: CGFloat = 34
     @State private var selectedDestinations: Set<Destination> = []
+    @State private var expandedFolders: Set<String> = []
     var filter: String { store.sidebarFilter }
     @State private var outline = SidebarOutline.empty
     var outlineInput: SidebarOutlineInput { SidebarOutlineInput(references: store.snapshot?.references ?? [], remotes: store.snapshot?.remotes ?? [], pinned: store.organization.pinned, archived: store.organization.archived, filter: filter) }
@@ -56,25 +57,49 @@ struct SidebarView: View {
                         ForEach(outline.pinned) { ref in
                             referenceRow(ref, title: ref.name, icon: "pin")
                         }
-                        OutlineGroup(outline.branches, children: \.children) { node in
-                            if let ref = node.reference { referenceRow(ref, title: node.name, icon: "arrow.triangle.branch") }
-                            else { SidebarRowLabel(verbatim: node.name, systemImage: "folder") }
+                        ForEach(outline.branches) { node in
+                            SidebarBranchNodeRow(node: node, scope: "branches", expandedFolders: $expandedFolders, snapshot: store.snapshot) { ref, title in
+                                referenceRow(ref, title: title, icon: "arrow.triangle.branch")
+                            }
                         }
                     }
                 } header: {
-                    SidebarSectionHeader(title: "Branches", isExpanded: $branchesExpanded)
-                        .picoDrop(store, .branches)
+                    let collapsedHead = !branchesExpanded ? outline.currentInBranches.flatMap { ref in
+                        BranchSyncStatus.current(ref, snapshot: store.snapshot).map { (ref, $0) }
+                    } : nil
+                    SidebarSectionHeader(
+                        title: "Branches",
+                        isExpanded: $branchesExpanded,
+                        accessibilityDetail: collapsedHead.map { "\($0.0.name), \($0.1.text)" }
+                    ) {
+                        if let (ref, status) = collapsedHead {
+                            CurrentBranchBadge(status: status, containedBranchName: ref.name)
+                        }
+                    }
+                    .picoDrop(store, .branches)
                 }
                 if !outline.archived.isEmpty {
                     Section {
                         if archivedExpanded {
-                            OutlineGroup(outline.archived, children: \.children) { node in
-                                if let ref = node.reference { referenceRow(ref, title: node.name, icon: "archivebox") }
-                                else { SidebarRowLabel(verbatim: node.name, systemImage: "folder") }
+                            ForEach(outline.archived) { node in
+                                SidebarBranchNodeRow(node: node, scope: "archived", expandedFolders: $expandedFolders, snapshot: store.snapshot) { ref, title in
+                                    referenceRow(ref, title: title, icon: "archivebox")
+                                }
                             }
                         }
                     } header: {
-                        SidebarSectionHeader(title: "Archived Branches", isExpanded: $archivedExpanded)
+                        let collapsedHead = !archivedExpanded ? outline.currentInArchived.flatMap { ref in
+                            BranchSyncStatus.current(ref, snapshot: store.snapshot).map { (ref, $0) }
+                        } : nil
+                        SidebarSectionHeader(
+                            title: "Archived Branches",
+                            isExpanded: $archivedExpanded,
+                            accessibilityDetail: collapsedHead.map { "\($0.0.name), \($0.1.text)" }
+                        ) {
+                            if let (ref, status) = collapsedHead {
+                                CurrentBranchBadge(status: status, containedBranchName: ref.name)
+                            }
+                        }
                     }
                 }
                 Section {
@@ -191,6 +216,9 @@ struct SidebarView: View {
         .onChange(of: selection, initial: true) { _, value in
             selectedDestinations = [value]
         }
+        .onChange(of: store.repositoryToken) { _, _ in
+            expandedFolders = []
+        }
         .task(id: outlineInput) {
             let input = outlineInput
             let value = await Task.detached(priority: .userInitiated) { SidebarOutline.make(input) }.value
@@ -215,6 +243,50 @@ struct SidebarView: View {
         .itemProvider { store.isBusy ? nil : store.dragProvider(.reference(ref)) }
         .picoDrop(store, .reference(ref))
         .help(ref.name + (ref.isCurrent ? String(localized: " · Current branch") : String(localized: " · Click to preview history")))
+    }
+}
+
+private struct SidebarBranchNodeRow<LeafContent: View>: View {
+    let node: ReferenceNode
+    let scope: String
+    @Binding var expandedFolders: Set<String>
+    let snapshot: RepositorySnapshot?
+    let leafContent: (Reference, String) -> LeafContent
+
+    var body: some View {
+        if let ref = node.reference {
+            leafContent(ref, node.name)
+        } else {
+            let key = "\(scope):\(node.id)"
+            let expanded = expandedFolders.contains(key)
+            let binding = Binding<Bool>(
+                get: { expandedFolders.contains(key) },
+                set: { value in
+                    if value { expandedFolders.insert(key) }
+                    else { expandedFolders.remove(key) }
+                }
+            )
+            DisclosureGroup(isExpanded: binding) {
+                ForEach(node.children ?? []) { child in
+                    SidebarBranchNodeRow(
+                        node: child,
+                        scope: scope,
+                        expandedFolders: $expandedFolders,
+                        snapshot: snapshot,
+                        leafContent: leafContent
+                    )
+                }
+            } label: {
+                SidebarRowLabel(verbatim: node.name, systemImage: "folder") {
+                    if !expanded, let ref = node.currentReference,
+                       let status = BranchSyncStatus.current(ref, snapshot: snapshot) {
+                        CurrentBranchBadge(status: status, containedBranchName: ref.name)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.12), value: expanded)
+            }
+        }
     }
 }
 
@@ -272,10 +344,30 @@ struct SidebarRowLabel<Trailing: View>: View {
     }
 }
 
-private struct SidebarSectionHeader: View {
+private struct SidebarSectionHeader<Trailing: View>: View {
     let title: LocalizedStringKey
     @Binding var isExpanded: Bool
+    var accessibilityDetail: String? = nil
+    @ViewBuilder private var trailing: Trailing
     @State private var hovering = false
+
+    init(
+        title: LocalizedStringKey,
+        isExpanded: Binding<Bool>,
+        accessibilityDetail: String? = nil,
+        @ViewBuilder trailing: () -> Trailing = { EmptyView() }
+    ) {
+        self.title = title
+        self._isExpanded = isExpanded
+        self.accessibilityDetail = accessibilityDetail
+        self.trailing = trailing()
+    }
+
+    private var accessibilityState: String {
+        let base = isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed")
+        guard let accessibilityDetail else { return base }
+        return "\(base), \(accessibilityDetail)"
+    }
 
     var body: some View {
         Button {
@@ -287,6 +379,7 @@ private struct SidebarSectionHeader: View {
                 Text(title)
                     .foregroundStyle(hovering ? .primary : .secondary)
                 Spacer(minLength: 4)
+                trailing
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
@@ -301,7 +394,7 @@ private struct SidebarSectionHeader: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityLabel(title)
-        .accessibilityValue(isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+        .accessibilityValue(accessibilityState)
         .accessibilityAddTraits(.isHeader)
     }
 }
