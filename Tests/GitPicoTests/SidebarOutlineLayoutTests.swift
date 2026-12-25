@@ -293,3 +293,131 @@ import Testing
     #expect(trailingBadgePixels(row: branchesHeaderRow, in: outline, bitmap: img5Light) > 40)
     #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
 }
+
+@Test @MainActor func sidebarSectionCollapseAndExpandAnimateRows() async throws {
+    let fixture = try await WorkingAppFixture.make(); defer { fixture.clean() }
+    let root = await fixture.repository.root
+    for name in ["alpha", "beta", "gamma", "feature/one", "feature/two"] {
+        _ = try await GitProcess.run(["branch", name], at: root)
+    }
+    try await fixture.sync()
+
+    let defaultsName = "GitPico-section-anim-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: defaultsName))
+    defer { defaults.removePersistentDomain(forName: defaultsName) }
+    defaults.set(true, forKey: "sidebar.branchesExpanded")
+    defaults.set(false, forKey: "sidebar.remotesExpanded")
+    defaults.set(false, forKey: "sidebar.tagsExpanded")
+    defaults.set(false, forKey: "sidebar.relatedExpanded")
+    defaults.set(false, forKey: "sidebar.toolsExpanded")
+
+    let host = NSHostingView(rootView: SidebarView(store: fixture.store).defaultAppStorage(defaults).frame(width: 278, height: 520))
+    let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 278, height: 520), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+
+    func findOutline(_ view: NSView) -> NSOutlineView? {
+        if let outline = view as? NSOutlineView { return outline }
+        return view.subviews.lazy.compactMap { findOutline($0) }.first
+    }
+    func isGroupRow(_ row: Int, in outline: NSOutlineView) -> Bool {
+        guard let item = outline.item(atRow: row) else { return false }
+        return outline.delegate?.outlineView?(outline, isGroupItem: item) ?? false
+    }
+    func settle(until condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(4)
+        while ContinuousClock.now < deadline {
+            host.layoutSubtreeIfNeeded()
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(condition(), "Sidebar outline state did not settle")
+    }
+
+    try await settle { findOutline(host).map { $0.numberOfRows >= 12 } == true }
+    let outline = try #require(findOutline(host))
+    let initialRows = outline.numberOfRows
+    let groupRows = (0..<outline.numberOfRows).filter { isGroupRow($0, in: outline) }
+    #expect(groupRows.count >= 5)
+
+    OutlineAnimSpy.startRecording(for: outline)
+    defer { OutlineAnimSpy.stopRecording(for: outline) }
+
+    // Collapse Branches section and verify NSOutlineView receives an animated removal (not anim=0 / dur=0).
+    defaults.set(false, forKey: "sidebar.branchesExpanded")
+    try await settle { outline.numberOfRows < initialRows }
+    let collapseEvents = OutlineAnimSpy.takeEvents(for: outline)
+    #expect(collapseEvents.contains { $0.kind == .remove && $0.count > 0 && !$0.animation.isEmpty && $0.duration > 0 })
+
+    // Expand Branches section again and verify NSOutlineView receives an animated insertion.
+    defaults.set(true, forKey: "sidebar.branchesExpanded")
+    try await settle { outline.numberOfRows == initialRows }
+    let expandEvents = OutlineAnimSpy.takeEvents(for: outline)
+    #expect(expandEvents.contains { $0.kind == .insert && $0.count > 0 && !$0.animation.isEmpty && $0.duration > 0 })
+
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}
+
+@MainActor private enum OutlineAnimSpy {
+    struct Event {
+        enum Kind { case insert, remove }
+        let kind: Kind
+        let count: Int
+        let animation: NSTableView.AnimationOptions
+        let duration: TimeInterval
+    }
+
+    private static var installed = false
+    private static var eventsByOutline: [ObjectIdentifier: [Event]] = [:]
+
+    static func startRecording(for outline: NSOutlineView) {
+        if !installed {
+            installed = true
+            let pairs: [(Selector, Selector)] = [
+                (#selector(NSOutlineView.insertItems(at:inParent:withAnimation:)), #selector(NSOutlineView.spy_insertItems(at:inParent:withAnimation:))),
+                (#selector(NSOutlineView.removeItems(at:inParent:withAnimation:)), #selector(NSOutlineView.spy_removeItems(at:inParent:withAnimation:))),
+            ]
+            for (original, replacement) in pairs {
+                if let m1 = class_getInstanceMethod(NSOutlineView.self, original),
+                   let m2 = class_getInstanceMethod(NSOutlineView.self, replacement) {
+                    method_exchangeImplementations(m1, m2)
+                }
+            }
+        }
+        eventsByOutline[ObjectIdentifier(outline)] = []
+    }
+
+    static func takeEvents(for outline: NSOutlineView) -> [Event] {
+        let id = ObjectIdentifier(outline)
+        let events = eventsByOutline[id] ?? []
+        eventsByOutline[id] = []
+        return events
+    }
+
+    static func stopRecording(for outline: NSOutlineView) {
+        eventsByOutline.removeValue(forKey: ObjectIdentifier(outline))
+    }
+
+    static func record(_ kind: Event.Kind, outline: NSOutlineView, count: Int, animation: NSTableView.AnimationOptions, duration: TimeInterval) {
+        let id = ObjectIdentifier(outline)
+        guard eventsByOutline[id] != nil else { return }
+        eventsByOutline[id, default: []].append(Event(kind: kind, count: count, animation: animation, duration: duration))
+    }
+}
+
+private extension NSOutlineView {
+    @objc func spy_insertItems(at indexes: IndexSet, inParent parent: Any?, withAnimation options: NSTableView.AnimationOptions) {
+        if !indexes.isEmpty {
+            OutlineAnimSpy.record(.insert, outline: self, count: indexes.count, animation: options, duration: NSAnimationContext.current.duration)
+        }
+        spy_insertItems(at: indexes, inParent: parent, withAnimation: options)
+    }
+
+    @objc func spy_removeItems(at indexes: IndexSet, inParent parent: Any?, withAnimation options: NSTableView.AnimationOptions) {
+        if !indexes.isEmpty {
+            OutlineAnimSpy.record(.remove, outline: self, count: indexes.count, animation: options, duration: NSAnimationContext.current.duration)
+        }
+        spy_removeItems(at: indexes, inParent: parent, withAnimation: options)
+    }
+}

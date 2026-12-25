@@ -5,6 +5,7 @@ import SwiftUI
 struct SidebarView: View {
     @Bindable var store: RepositoryStore
     @Environment(\.repositoryStatusBarInset) private var windowStatusBarInset
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var statusBarInset: CGFloat { store.destination == .workingCopy ? 0 : windowStatusBarInset }
     private static let filterBarHeight: CGFloat = 34
     @State private var selectedDestinations: Set<Destination> = []
@@ -28,6 +29,12 @@ struct SidebarView: View {
     @AppStorage("sidebar.remotesExpanded") private var remotesExpanded = true
     @AppStorage("sidebar.relatedExpanded") private var relatedExpanded = true
     @AppStorage("sidebar.toolsExpanded") private var toolsExpanded = true
+    private var sectionExpansionState: [Bool] {
+        [branchesExpanded, archivedExpanded, remotesExpanded, tagsExpanded, relatedExpanded, toolsExpanded]
+    }
+    private var sectionToggleAnimation: Animation? {
+        reduceMotion ? nil : .easeInOut(duration: 0.16)
+    }
     var body: some View {
         VStack(spacing: 0) {
             List(selection: Binding<Set<Destination>>(get: { selectedDestinations }, set: { values in
@@ -74,6 +81,7 @@ struct SidebarView: View {
                     ) {
                         if let (ref, status) = collapsedHead {
                             CurrentBranchBadge(status: status, containedBranchName: ref.name)
+                                .transition(.opacity)
                         }
                     }
                     .picoDrop(store, .branches)
@@ -98,6 +106,7 @@ struct SidebarView: View {
                         ) {
                             if let (ref, status) = collapsedHead {
                                 CurrentBranchBadge(status: status, containedBranchName: ref.name)
+                                    .transition(.opacity)
                             }
                         }
                     }
@@ -173,6 +182,7 @@ struct SidebarView: View {
                     SidebarSectionHeader(title: "Tools", isExpanded: $toolsExpanded)
                 }
             }.listStyle(.sidebar)
+            .animation(sectionToggleAnimation, value: sectionExpansionState)
             .contextMenu(forSelectionType: Destination.self) { destinations in
                 SidebarSelectionContextActions(store: store, selection: SidebarContextSelection(destinations, references: store.snapshot?.references ?? []), repositoryToken: store.repositoryToken)
             } primaryAction: { selection in
@@ -349,6 +359,7 @@ private struct SidebarSectionHeader<Trailing: View>: View {
     @Binding var isExpanded: Bool
     var accessibilityDetail: String? = nil
     @ViewBuilder private var trailing: Trailing
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     init(
@@ -369,9 +380,13 @@ private struct SidebarSectionHeader<Trailing: View>: View {
         return "\(base), \(accessibilityDetail)"
     }
 
+    private var toggleAnimation: Animation? {
+        reduceMotion ? nil : .easeInOut(duration: 0.16)
+    }
+
     var body: some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.16)) {
+            withAnimation(toggleAnimation) {
                 isExpanded.toggle()
             }
         } label: {
@@ -390,6 +405,7 @@ private struct SidebarSectionHeader<Trailing: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
+            .animation(toggleAnimation, value: isExpanded)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
