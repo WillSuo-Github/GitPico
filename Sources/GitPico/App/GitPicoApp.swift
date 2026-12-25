@@ -34,6 +34,7 @@ struct GitPicoApp: App {
                 }
             }
         } else {
+            CrashReporting.startIfConfigured()
             UpdateController.shared.startIfConfigured(workspace: workspace)
             workspace.startMonitoring()
             let notifications = NSWorkspace.shared.notificationCenter

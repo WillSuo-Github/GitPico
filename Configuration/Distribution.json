@@ -2,5 +2,7 @@
   "teamID": "NT9VR9C9HY",
   "signingIdentity": "Developer ID Application: yanke li (NT9VR9C9HY)",
   "ascProfile": "Mac mini",
-  "updateAccount": "com.willsuo.GitPico.updates"
+  "updateAccount": "com.willsuo.GitPico.updates",
+  "sentryOrganization": "ws-t7",
+  "sentryProject": "gitpico"
 }

@@ -41,6 +41,15 @@ def generate_metadata(environment):
         if len(base64.b64decode(key, validate=True)) != 32:
             raise ValueError('Update verification key must be a base64 Ed25519 public key.')
         values.update(SUFeedURL=feed, SUPublicEDKey=key, SUEnableAutomaticChecks=True, SUAutomaticallyUpdate=True, SUScheduledCheckInterval=3600, SUVerifyUpdateBeforeExtraction=True, SURequireSignedFeed=True, SUShowReleaseNotes=False)
+    if 'GITPICO_SENTRY_DSN' in environment:
+        dsn = environment['GITPICO_SENTRY_DSN'].strip()
+        if dsn:
+            parsed = urlsplit(dsn)
+            if parsed.scheme != 'https' or not parsed.hostname or not parsed.username or parsed.password or parsed.fragment or parsed.query:
+                raise ValueError('Sentry DSN must be an HTTPS ingest URL with a public key and no password, query or fragment.')
+            values['GitPicoSentryDSN'] = dsn
+        else:
+            values.pop('GitPicoSentryDSN', None)
     derived.parent.mkdir(parents=True, exist_ok=True)
     temporary = derived.with_suffix('.plist.tmp')
     temporary.write_bytes(plistlib.dumps(values))

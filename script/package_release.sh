@@ -15,6 +15,9 @@ Required environment:
 Optional:
   GITPICO_SPARKLE_BIN            Sparkle tools directory
   GITPICO_SPARKLE_ACCOUNT        Keychain Ed25519 account (default com.willsuo.GitPico.updates)
+  GITPICO_SENTRY_ORG             Sentry organization slug for dSYM upload (defaults to Distribution.json)
+  GITPICO_SENTRY_PROJECT         Sentry project slug for dSYM upload (defaults to Distribution.json)
+  GITPICO_SKIP_SENTRY_DSYM       Set to 1 to skip uploading dSYMs to Sentry
 Builds a universal app, notarizes/staples it and prepares a signed appcast.
 Does not upload, publish or alter the development marketing version.
 HELP
@@ -26,6 +29,8 @@ cd "$ROOT_DIR"
 publisher_setting() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$ROOT_DIR/Configuration/Distribution.json" "$1"; }
 GITPICO_SIGNING_IDENTITY="${GITPICO_SIGNING_IDENTITY:-$(publisher_setting signingIdentity)}"
 GITPICO_TEAM_ID="${GITPICO_TEAM_ID:-$(publisher_setting teamID)}"
+GITPICO_SENTRY_ORG="${GITPICO_SENTRY_ORG:-$(publisher_setting sentryOrganization)}"
+GITPICO_SENTRY_PROJECT="${GITPICO_SENTRY_PROJECT:-$(publisher_setting sentryProject)}"
 if [[ -z "${GITPICO_NOTARY_PROFILE:-}" && -z "${GITPICO_ASC_PROFILE:-}" ]]; then GITPICO_ASC_PROFILE="$(publisher_setting ascProfile)"; fi
 [[ -n "$GITPICO_SIGNING_IDENTITY" && -n "$GITPICO_TEAM_ID" ]] || { echo 'Configure the publisher signing identity and team.' >&2; exit 1; }
 [[ -n "${GITPICO_NOTARY_PROFILE:-}" || -n "${GITPICO_ASC_PROFILE:-}" ]] || { echo 'Set GITPICO_NOTARY_PROFILE or GITPICO_ASC_PROFILE.' >&2; exit 1; }
@@ -93,6 +98,12 @@ SPARKLE_BIN="${GITPICO_SPARKLE_BIN:-$ROOT_DIR/.build/distribution-derived/Source
 "$SPARKLE_BIN/generate_appcast" --account "${GITPICO_SPARKLE_ACCOUNT:-com.willsuo.GitPico.updates}" \
   --download-url-prefix "${GITPICO_UPDATE_DOWNLOAD_PREFIX%/}/" "$OUTPUT_DIR"
 python3 "$ROOT_DIR/script/validate_appcast.py" "$OUTPUT_DIR/appcast.xml" "$BUILD_ID"
+if [[ "${GITPICO_SKIP_SENTRY_DSYM:-0}" != "1" && -n "$GITPICO_SENTRY_ORG" && -n "$GITPICO_SENTRY_PROJECT" && -d "$ARCHIVE_DIR/GitPico.xcarchive/dSYMs" ]] && command -v sentry-cli >/dev/null 2>&1; then
+  if [[ -n "${SENTRY_AUTH_TOKEN:-}" || -f "$HOME/.sentryclirc" ]]; then
+    sentry-cli debug-files upload --org "$GITPICO_SENTRY_ORG" --project "$GITPICO_SENTRY_PROJECT" \
+      "$ARCHIVE_DIR/GitPico.xcarchive/dSYMs" > "$OUTPUT_DIR/sentry-dsym.log" 2>&1
+  fi
+fi
 verify_source
 python3 - "$OUTPUT_DIR" "$BUILD_ID" "$SOURCE_COMMIT" <<'PY'
 import hashlib, json, sys
