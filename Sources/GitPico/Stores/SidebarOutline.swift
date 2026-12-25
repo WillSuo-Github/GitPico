@@ -6,6 +6,7 @@ struct ReferenceNode: Identifiable, Sendable {
     let name: String
     let reference: Reference?
     let children: [ReferenceNode]?
+    let currentReference: Reference?
     static func build(_ references: [Reference], prefix: String = "", strip: String = "") -> [ReferenceNode] {
         let groups = Dictionary(grouping: references) { ref in String(ref.name.dropFirst(strip.count + prefix.count).split(separator: "/").first ?? "") }
         return groups.keys.sorted { left, right in
@@ -15,7 +16,9 @@ struct ReferenceNode: Identifiable, Sendable {
         }.map { name in
             let group = groups[name] ?? []
             let ref = group.first { $0.name == strip + prefix + name }
-            return ReferenceNode(id: strip + prefix + name, name: name, reference: ref, children: ref == nil ? build(group, prefix: prefix + name + "/", strip: strip) : nil)
+            let children = ref == nil ? build(group, prefix: prefix + name + "/", strip: strip) : nil
+            let current = ref.flatMap { $0.isCurrent ? $0 : nil } ?? children?.compactMap(\.currentReference).first
+            return ReferenceNode(id: strip + prefix + name, name: name, reference: ref, children: children, currentReference: current)
         }
     }
 }
@@ -33,6 +36,8 @@ struct SidebarOutline: Sendable {
     var archived: [ReferenceNode] = []
     var tags: [ReferenceNode] = []
     var remotes: [String:[ReferenceNode]] = [:]
+    var currentInBranches: Reference? { pinned.first(where: \.isCurrent) ?? branches.compactMap(\.currentReference).first }
+    var currentInArchived: Reference? { archived.compactMap(\.currentReference).first }
     static let empty = SidebarOutline()
     nonisolated static func make(_ input: SidebarOutlineInput) -> Self {
         let refs = input.references.filter { input.filter.isEmpty || $0.name.localizedCaseInsensitiveContains(input.filter) }

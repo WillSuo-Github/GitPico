@@ -34,20 +34,49 @@ struct BranchSyncStatus: Equatable {
 struct CurrentBranchBadge: View {
     let status: BranchSyncStatus
     var isSelected = false
+    /// When set, renders a dashed container indicator for a collapsed branch folder or section holding HEAD.
+    var containedBranchName: String? = nil
     @Environment(\.self) private var environment
+    @Environment(\.colorScheme) private var colorScheme
+    private var helpText: String {
+        guard let containedBranchName else { return status.help }
+        return "\(containedBranchName)\n\(status.help)"
+    }
     var body: some View {
-        let accent = Color.accentColor.resolve(in: environment)
-        let luminance = 0.2126 * accent.linearRed + 0.7152 * accent.linearGreen + 0.0722 * accent.linearBlue
-        // Choose the higher-contrast black or white ink for the resolved accent.
-        let ink: Color = luminance > 0.179 ? .black : .white
         let highlighted = isSelected || environment.backgroundProminence == .increased
-        Text(status.text)
-            .font(.system(size: 9)).bold().monospacedDigit().fixedSize()
-            .foregroundStyle(ink)
-            .padding(.horizontal, 6).padding(.vertical, 3)
-            .background(Color.accentColor, in: Capsule())
-            .overlay { Capsule().strokeBorder(highlighted ? ink : .clear, lineWidth: 1.5) }
-            .help(status.help)
-            .accessibilityLabel(status.help)
+        if containedBranchName != nil {
+            let tint = Color.accentColor
+            let foreground: Color = highlighted ? .primary : tint
+            let border: Color = highlighted ? .primary.opacity(0.8) : tint.opacity(colorScheme == .dark ? 0.85 : 0.78)
+            let fill: Color = highlighted ? .primary.opacity(0.12) : tint.opacity(colorScheme == .dark ? 0.14 : 0.08)
+            Text(status.text)
+                .font(.system(size: 9)).bold().monospacedDigit().fixedSize()
+                .textCase(nil)
+                .foregroundStyle(foreground)
+                .padding(.horizontal, 6).padding(.vertical, 2.5)
+                .background(fill, in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(
+                        border,
+                        style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 2.5])
+                    )
+                }
+                .help(helpText)
+                .accessibilityLabel(helpText)
+        } else {
+            let accent = Color.accentColor.resolve(in: environment)
+            let luminance = 0.2126 * accent.linearRed + 0.7152 * accent.linearGreen + 0.0722 * accent.linearBlue
+            // Choose the higher-contrast black or white ink for the resolved accent.
+            let ink: Color = luminance > 0.179 ? .black : .white
+            Text(status.text)
+                .font(.system(size: 9)).bold().monospacedDigit().fixedSize()
+                .textCase(nil)
+                .foregroundStyle(ink)
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(Color.accentColor, in: Capsule())
+                .overlay { Capsule().strokeBorder(highlighted ? ink : .clear, lineWidth: 1.5) }
+                .help(helpText)
+                .accessibilityLabel(helpText)
+        }
     }
 }
