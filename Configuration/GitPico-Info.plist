@@ -14,6 +14,7 @@
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>GitPicoUpdateRepository</key><string>WillSuo-Github/GitPico</string>
+    <key>GitPicoSentryDSN</key><string>https://52d880028e45fc6fb1bcf2b0bb69de98@o4509292622184448.ingest.us.sentry.io/4512660795097088</string>
     <key>UTExportedTypeDeclarations</key>
     <array><dict>
         <key>UTTypeIdentifier</key><string>com.willsuo.gitpico.drag</string>

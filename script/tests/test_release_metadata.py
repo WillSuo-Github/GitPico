@@ -103,6 +103,28 @@ class ReleaseMetadataTests(unittest.TestCase):
             self.assertNotIn('SUFeedURL', value)
             self.assertNotIn('SUPublicEDKey', value)
 
+    def test_sentry_dsn_override_validates_https_and_can_disable(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'Configuration').mkdir()
+            default_dsn = 'https://pub@o1.ingest.us.sentry.io/42'
+            (root / 'Configuration/GitPico-Info.plist').write_bytes(plistlib.dumps({'CFBundleShortVersionString': '0.0.1', 'GitPicoSentryDSN': default_dsn}))
+            env = {'SRCROOT': folder, 'DERIVED_FILE_DIR': str(root / 'derived')}
+            generate_metadata(env)
+            value = plistlib.loads((root / 'derived/GitPico-Info.plist').read_bytes())
+            self.assertEqual(value['GitPicoSentryDSN'], default_dsn)
+            env['GITPICO_SENTRY_DSN'] = 'https://other@o2.ingest.us.sentry.io/99'
+            generate_metadata(env)
+            value = plistlib.loads((root / 'derived/GitPico-Info.plist').read_bytes())
+            self.assertEqual(value['GitPicoSentryDSN'], 'https://other@o2.ingest.us.sentry.io/99')
+            env['GITPICO_SENTRY_DSN'] = ''
+            generate_metadata(env)
+            value = plistlib.loads((root / 'derived/GitPico-Info.plist').read_bytes())
+            self.assertNotIn('GitPicoSentryDSN', value)
+            env['GITPICO_SENTRY_DSN'] = 'http://pub@o1.ingest.us.sentry.io/42'
+            with self.assertRaises(ValueError):
+                generate_metadata(env)
+
 
 if __name__ == '__main__':
     unittest.main()
