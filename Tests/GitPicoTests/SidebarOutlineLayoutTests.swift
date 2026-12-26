@@ -359,6 +359,150 @@ import Testing
     #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
 }
 
+@Test @MainActor func sidebarFoldersAndRemotesToggleFromFullRowLabel() async throws {
+    let fixture = try await WorkingAppFixture.make(); defer { fixture.clean() }
+    let root = await fixture.repository.root
+    _ = try await GitProcess.run(["branch", "feature/auth/oauth"], at: root)
+    _ = try await GitProcess.run(["branch", "feature/billing"], at: root)
+    _ = try await GitProcess.run(["tag", "release/v1.0"], at: root)
+    let origin = fixture.root.appendingPathComponent("FullRowOrigin.git")
+    _ = try await GitProcess.run(["clone", "--bare", root.path, origin.path], at: fixture.root)
+    _ = try await GitProcess.run(["remote", "add", "origin", origin.path], at: root)
+    _ = try await GitProcess.run(["fetch", "origin"], at: root)
+    try await fixture.sync()
+
+    let defaultsName = "GitPico-full-row-toggle-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: defaultsName))
+    defer { defaults.removePersistentDomain(forName: defaultsName) }
+    defaults.set(true, forKey: "sidebar.branchesExpanded")
+    defaults.set(true, forKey: "sidebar.remotesExpanded")
+    defaults.set(true, forKey: "sidebar.tagsExpanded")
+    defaults.set(false, forKey: "sidebar.relatedExpanded")
+    defaults.set(false, forKey: "sidebar.toolsExpanded")
+
+    let host = NSHostingView(rootView: SidebarView(store: fixture.store).defaultAppStorage(defaults).frame(width: 278, height: 640).background(Color(nsColor: .windowBackgroundColor)))
+    let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 278, height: 640), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: .aqua)
+    window.contentView = host
+    defer { window.orderOut(nil); window.contentView = nil; window.close() }
+
+    func findOutline(_ view: NSView) -> NSOutlineView? {
+        if let outline = view as? NSOutlineView { return outline }
+        return view.subviews.lazy.compactMap { findOutline($0) }.first
+    }
+    func isGroupRow(_ row: Int, in outline: NSOutlineView) -> Bool {
+        guard let item = outline.item(atRow: row) else { return false }
+        return outline.delegate?.outlineView?(outline, isGroupItem: item) ?? false
+    }
+    func settle(until condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(4)
+        while ContinuousClock.now < deadline {
+            host.layoutSubtreeIfNeeded()
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(condition(), "Sidebar outline state did not settle")
+    }
+    func clickRowLabel(at row: Int, xFraction: CGFloat = 0.65, in outline: NSOutlineView) throws {
+        let cell = try #require(outline.view(atColumn: 0, row: row, makeIfNecessary: true))
+        let pointInCell = NSPoint(x: cell.bounds.minX + cell.bounds.width * xFraction, y: cell.bounds.midY)
+        let pointInWindow = cell.convert(pointInCell, to: nil)
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        let down = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: pointInWindow,
+            modifierFlags: [],
+            timestamp: timestamp,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 1,
+            clickCount: 1,
+            pressure: 1
+        ))
+        let up = try #require(NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: pointInWindow,
+            modifierFlags: [],
+            timestamp: timestamp + 0.01,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 2,
+            clickCount: 1,
+            pressure: 0
+        ))
+        // Order offscreen synchronously only during sendEvent so SwiftUI gestures dispatch without leaking visible windows across awaits.
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        window.sendEvent(down)
+        window.sendEvent(up)
+    }
+    func capture(_ name: String) throws {
+        guard let path = ProcessInfo.processInfo.environment["GITPICO_FULL_ROW_CAPTURE"] else { return }
+        host.layoutSubtreeIfNeeded()
+        let folder = URL(fileURLWithPath: path)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: image)
+        try #require(image.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(name + ".png"))
+    }
+    func expandableNonGroupRows(in outline: NSOutlineView) -> [Int] {
+        (0..<outline.numberOfRows).filter { row in
+            guard let item = outline.item(atRow: row) else { return false }
+            return !isGroupRow(row, in: outline) && outline.isExpandable(item)
+        }
+    }
+
+    // Wait until Branches (`feature`, `preview`), Remotes (`origin`), and Tags (`release`) are present.
+    try await settle { findOutline(host).map { expandableNonGroupRows(in: $0).count >= 4 } == true }
+    let outline = try #require(findOutline(host))
+    let initialExpandable = expandableNonGroupRows(in: outline)
+
+    OutlineAnimSpy.startRecording(for: outline)
+    defer { OutlineAnimSpy.stopRecording(for: outline) }
+
+    // Clicking anywhere on each expandable row's label area (branch folder, remote root, tag folder)
+    // should expand it with animation, and clicking the trailing empty area should collapse it with animation.
+    for row in initialExpandable {
+        let item = try #require(outline.item(atRow: row))
+        #expect(!outline.isItemExpanded(item))
+
+        _ = OutlineAnimSpy.takeEvents(for: outline)
+        try clickRowLabel(at: row, xFraction: 0.45, in: outline)
+        try await settle { outline.isItemExpanded(item) }
+        let expandEvents = OutlineAnimSpy.takeEvents(for: outline)
+        #expect(expandEvents.contains { $0.kind == .insert && $0.count > 0 && !$0.animation.isEmpty && $0.duration > 0 })
+
+        try clickRowLabel(at: row, xFraction: 0.85, in: outline)
+        try await settle { !outline.isItemExpanded(item) }
+        let collapseEvents = OutlineAnimSpy.takeEvents(for: outline)
+        #expect(collapseEvents.contains { $0.kind == .remove && $0.count > 0 && !$0.animation.isEmpty && $0.duration > 0 })
+    }
+
+    // Expand `feature`, then expand its nested `auth` folder via full-row click, and verify disclosure triangle still toggles cleanly once.
+    let featureRow = try #require(initialExpandable.first)
+    let featureItem = try #require(outline.item(atRow: featureRow))
+    try clickRowLabel(at: featureRow, xFraction: 0.5, in: outline)
+    try await settle { outline.isItemExpanded(featureItem) }
+    let nestedAuthRow = try #require((0..<outline.numberOfRows).first { row in
+        guard let item = outline.item(atRow: row) else { return false }
+        return !isGroupRow(row, in: outline) && outline.level(forRow: row) == 2 && outline.isExpandable(item)
+    })
+    let nestedAuthItem = try #require(outline.item(atRow: nestedAuthRow))
+    try clickRowLabel(at: nestedAuthRow, xFraction: 0.5, in: outline)
+    try await settle { outline.isItemExpanded(nestedAuthItem) }
+    try await Task.sleep(for: .milliseconds(260))
+    try capture("full-row-nested-expanded-light")
+
+    // Clicking the native disclosure triangle still collapses `feature` cleanly without double-toggling.
+    let featureRowView = try #require(outline.rowView(atRow: featureRow, makeIfNecessary: true))
+    let disclosureButton = try #require(featureRowView.subviews.first { $0 is NSButton } as? NSButton)
+    disclosureButton.performClick(nil)
+    try await settle { !outline.isItemExpanded(featureItem) }
+
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}
+
 @MainActor private enum OutlineAnimSpy {
     struct Event {
         enum Kind { case insert, remove }

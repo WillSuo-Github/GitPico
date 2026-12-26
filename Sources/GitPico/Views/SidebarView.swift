@@ -65,7 +65,7 @@ struct SidebarView: View {
                             referenceRow(ref, title: ref.name, icon: "pin")
                         }
                         ForEach(outline.branches) { node in
-                            SidebarBranchNodeRow(node: node, scope: "branches", expandedFolders: $expandedFolders, snapshot: store.snapshot) { ref, title in
+                            SidebarReferenceNodeRow(node: node, scope: "branches", expandedFolders: $expandedFolders, snapshot: store.snapshot) { ref, title in
                                 referenceRow(ref, title: title, icon: "arrow.triangle.branch")
                             }
                         }
@@ -90,7 +90,7 @@ struct SidebarView: View {
                     Section {
                         if archivedExpanded {
                             ForEach(outline.archived) { node in
-                                SidebarBranchNodeRow(node: node, scope: "archived", expandedFolders: $expandedFolders, snapshot: store.snapshot) { ref, title in
+                                SidebarReferenceNodeRow(node: node, scope: "archived", expandedFolders: $expandedFolders, snapshot: store.snapshot) { ref, title in
                                     referenceRow(ref, title: title, icon: "archivebox")
                                 }
                             }
@@ -114,13 +114,28 @@ struct SidebarView: View {
                 Section {
                     if remotesExpanded {
                         ForEach(store.snapshot?.remotes ?? [], id: \.self) { remote in
-                            DisclosureGroup {
-                                OutlineGroup(outline.remotes[remote] ?? [], children: \.children) { node in
-                                    if let ref = node.reference { referenceRow(ref, title: node.name, icon: "arrow.triangle.branch") }
-                                    else { SidebarRowLabel(verbatim: node.name, systemImage: "folder") }
+                            let remoteKey = "remote-root:\(remote)"
+                            let remoteExpanded = folderExpansionBinding(for: remoteKey)
+                            DisclosureGroup(isExpanded: remoteExpanded) {
+                                ForEach(outline.remotes[remote] ?? []) { node in
+                                    SidebarReferenceNodeRow(node: node, scope: "remote:\(remote)", expandedFolders: $expandedFolders, snapshot: nil) { ref, title in
+                                        referenceRow(ref, title: title, icon: "arrow.triangle.branch")
+                                    }
                                 }
                             } label: {
                                 SidebarRowLabel(verbatim: remote, systemImage: "cloud")
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        withAnimation(sectionToggleAnimation) {
+                                            remoteExpanded.wrappedValue.toggle()
+                                        }
+                                    }
+                                    .accessibilityAction {
+                                        withAnimation(sectionToggleAnimation) {
+                                            remoteExpanded.wrappedValue.toggle()
+                                        }
+                                    }
                                     .picoDrop(store, .remote(remote))
                                     .contextMenu {
                                         if let value = store.managedRemotes.first(where: { $0.name == remote }) {
@@ -141,9 +156,10 @@ struct SidebarView: View {
                 }
                 Section {
                     if tagsExpanded {
-                        OutlineGroup(outline.tags, children: \.children) { node in
-                            if let ref = node.reference { referenceRow(ref, title: node.name, icon: "tag") }
-                            else { SidebarRowLabel(verbatim: node.name, systemImage: "folder") }
+                        ForEach(outline.tags) { node in
+                            SidebarReferenceNodeRow(node: node, scope: "tags", expandedFolders: $expandedFolders, snapshot: nil) { ref, title in
+                                referenceRow(ref, title: title, icon: "tag")
+                            }
                         }
                         if outline.tags.isEmpty {
                             if filter.isEmpty {
@@ -237,6 +253,16 @@ struct SidebarView: View {
         }
     }
 
+    private func folderExpansionBinding(for key: String) -> Binding<Bool> {
+        Binding<Bool>(
+            get: { expandedFolders.contains(key) },
+            set: { value in
+                if value { expandedFolders.insert(key) }
+                else { expandedFolders.remove(key) }
+            }
+        )
+    }
+
     func referenceRow(_ ref: Reference, title: String, icon: String) -> some View {
         let isSelected = selectedDestinations.contains(.reference(ref.fullName))
         return SidebarRowLabel(
@@ -256,12 +282,13 @@ struct SidebarView: View {
     }
 }
 
-private struct SidebarBranchNodeRow<LeafContent: View>: View {
+private struct SidebarReferenceNodeRow<LeafContent: View>: View {
     let node: ReferenceNode
     let scope: String
     @Binding var expandedFolders: Set<String>
     let snapshot: RepositorySnapshot?
     let leafContent: (Reference, String) -> LeafContent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let ref = node.reference {
@@ -278,7 +305,7 @@ private struct SidebarBranchNodeRow<LeafContent: View>: View {
             )
             DisclosureGroup(isExpanded: binding) {
                 ForEach(node.children ?? []) { child in
-                    SidebarBranchNodeRow(
+                    SidebarReferenceNodeRow(
                         node: child,
                         scope: scope,
                         expandedFolders: $expandedFolders,
@@ -294,7 +321,19 @@ private struct SidebarBranchNodeRow<LeafContent: View>: View {
                             .transition(.opacity)
                     }
                 }
-                .animation(.easeInOut(duration: 0.12), value: expanded)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: expanded)
+                .onTapGesture {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                        binding.wrappedValue.toggle()
+                    }
+                }
+                .accessibilityAction {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                        binding.wrappedValue.toggle()
+                    }
+                }
             }
         }
     }
