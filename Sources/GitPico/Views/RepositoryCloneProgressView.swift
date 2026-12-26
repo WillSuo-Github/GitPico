@@ -105,7 +105,7 @@ struct RepositoryCloneProgressView: View {
             ZStack(alignment: .bottomTrailing) {
                 RepositoryGlyph(name: session.name, size: 48)
                 Image(systemName: glyphBadgeIcon)
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                     .frame(width: 18, height: 18)
                     .background(statusTint, in: Circle())
@@ -134,24 +134,24 @@ struct RepositoryCloneProgressView: View {
                 }
                 HStack(spacing: 6) {
                     Image(systemName: sourceIcon)
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 10.5, design: .rounded))
                         .foregroundStyle(.tertiary)
                     Text(session.displaySource)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(session.displaySource)
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .foregroundStyle(.tertiary)
                     Image(systemName: "folder")
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 10.5, design: .rounded))
                         .foregroundStyle(.tertiary)
                     Text(Pico.abbreviated(session.destination.path))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(session.destination.path)
                 }
-                .font(.system(size: 11.5))
+                .font(.system(size: 11.5, design: .rounded))
                 .foregroundStyle(.secondary)
             }
 
@@ -174,11 +174,11 @@ struct RepositoryCloneProgressView: View {
     private func durationPill(elapsed: TimeInterval) -> some View {
         HStack(spacing: 4) {
             Image(systemName: "clock")
-                .font(.system(size: 10))
+                .font(.system(size: 10, design: .rounded))
             Text(Self.formatDuration(elapsed))
                 .monospacedDigit()
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(.system(size: 11, weight: .medium, design: .rounded))
         .foregroundStyle(.secondary)
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
@@ -225,7 +225,7 @@ struct RepositoryCloneProgressView: View {
                             .frame(height: 1.5)
                     }
                     Text(step.title)
-                        .font(.system(size: 11, weight: state == .active ? .semibold : .medium))
+                        .font(.system(size: 11, weight: state == .active ? .semibold : .medium, design: .rounded))
                         .foregroundStyle(stepLabelColor(for: state))
                         .lineLimit(1)
                 }
@@ -274,7 +274,7 @@ struct RepositoryCloneProgressView: View {
         switch state {
         case .completed:
             Image(systemName: "checkmark")
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 9, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
                 .frame(width: 20, height: 20)
                 .background(Pico.addition, in: Circle())
@@ -290,13 +290,13 @@ struct RepositoryCloneProgressView: View {
             .frame(width: 20, height: 20)
         case .failed:
             Image(systemName: "exclamationmark")
-                .font(.system(size: 9.5, weight: .bold))
+                .font(.system(size: 9.5, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
                 .frame(width: 20, height: 20)
                 .background(Pico.deletion, in: Circle())
         case .cancelled:
             Image(systemName: "stop.fill")
-                .font(.system(size: 7.5, weight: .bold))
+                .font(.system(size: 7.5, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
                 .frame(width: 20, height: 20)
                 .background(Color.secondary, in: Circle())
@@ -314,14 +314,14 @@ struct RepositoryCloneProgressView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(session.headline)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(isFailed ? Pico.deletion : .primary)
                     if session.isRunning, let submodule = session.activeSubmodule {
                         Chip(text: submodule, icon: "shippingbox", tint: .secondary)
                     }
                 }
                 Text(session.subheadline)
-                    .font(.system(size: 12))
+                    .font(.system(size: 12, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(session.isRunning ? 1 : 2)
@@ -346,7 +346,7 @@ struct RepositoryCloneProgressView: View {
                 }
             } else {
                 Image(systemName: isFailed ? "exclamationmark.triangle.fill" : "stop.circle.fill")
-                    .font(.system(size: 20))
+                    .font(.system(size: 20, design: .rounded))
                     .foregroundStyle(isFailed ? Pico.deletion : .secondary)
             }
         }
@@ -359,12 +359,12 @@ struct RepositoryCloneProgressView: View {
         } ?? String(localized: "You can go back to your repositories or adjust options to start again.")
         VStack(alignment: .leading, spacing: 6) {
             Text(advice)
-                .font(.system(size: 12))
+                .font(.system(size: 12, design: .rounded))
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
             if session.destinationExistsOnDisk {
                 Text("Existing files in \(Pico.abbreviated(session.destination.path)) were kept untouched. Choose a new folder name or remove the partial folder before cloning into the same path.")
-                    .font(.system(size: 11))
+                    .font(.system(size: 11, design: .rounded))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -387,15 +387,15 @@ struct RepositoryCloneProgressView: View {
                 } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
                             .foregroundStyle(.secondary)
                             .rotationEffect(.degrees(showingOutput ? 90 : 0))
                             .frame(width: 10)
                         Image(systemName: "terminal")
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.system(size: 11.5, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                         Text("Git Output")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundStyle(.primary)
                         if !showingOutput {
                             Text(session.latestOutputLine ?? String(localized: "Waiting for Git output…"))
@@ -421,14 +421,14 @@ struct RepositoryCloneProgressView: View {
                         }
                     } label: {
                         Label(copiedOutput ? "Copied" : "Copy Log", systemImage: copiedOutput ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 11))
+                            .font(.system(size: 11, design: .rounded))
                             .foregroundStyle(copiedOutput ? Pico.addition : .secondary)
                     }
                     .buttonStyle(.borderless)
                 }
                 if session.networkRecordID != nil {
                     Button("Network Activity") { store.inspectOperationNetworkActivity() }
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, design: .rounded))
                         .buttonStyle(.borderless)
                 }
             }
@@ -471,7 +471,7 @@ struct RepositoryCloneProgressView: View {
         HStack(spacing: 10) {
             if session.isRunning {
                 Label("Repository opens automatically when finished", systemImage: "arrow.right.circle")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11.5, design: .rounded))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 12)
                 Button("Cancel Clone") { store.cancelActiveClone() }

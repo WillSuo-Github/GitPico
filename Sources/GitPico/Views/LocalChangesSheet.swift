@@ -48,7 +48,7 @@ struct LocalChangesSheet: View {
                     refreshDisabled: discardPreviewPending || store.isBusy,
                     refresh: { Task { await prepare() } }
                 )
-                if let failure { Text(failure).font(.system(size: 11.5)).foregroundStyle(Pico.deletion).textSelection(.enabled) }
+                if let failure { Text(failure).font(.system(size: 11.5, design: .rounded)).foregroundStyle(Pico.deletion).textSelection(.enabled) }
                 HStack(spacing: 8) {
                     Spacer()
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -194,7 +194,7 @@ private struct DiscardLocalChangesPreview: View {
                 Text(scope == .unstaged
                      ? "Restore the selected files to their staged contents. Staged changes stay in the index."
                      : "Restore the selected files and their index entries to HEAD. New files will be removed.")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11.5, design: .rounded))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -202,7 +202,7 @@ private struct DiscardLocalChangesPreview: View {
             if loading {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
-                    Text("Preparing preview…").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text("Preparing preview…").font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
             } else if !paths.isEmpty {
@@ -239,13 +239,13 @@ private struct DiscardAffectedFiles: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text("\(paths.count) affected files")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button(action: refresh) {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -289,7 +289,7 @@ private struct DiscardAffectedFileRow: View {
         let name = separator.map { String(path[path.index(after: $0)...]) } ?? path
         HStack(spacing: 9) {
             Image(systemName: "doc")
-                .font(.system(size: 14))
+                .font(.system(size: 14, design: .rounded))
                 .foregroundStyle(.secondary)
                 .frame(width: 18)
                 .accessibilityHidden(true)

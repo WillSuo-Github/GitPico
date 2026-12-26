@@ -149,7 +149,7 @@ struct DiffFindBar: View {
                 Button { move(1) } label: { Image(systemName: "chevron.down") }.help("Next matching line").accessibilityLabel("Next matching line")
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.help("Clear diff search").accessibilityLabel("Clear diff search")
             }
-        }.buttonStyle(.borderless).font(.system(size: 12)).padding(.horizontal, 14).frame(height: 32)
+        }.buttonStyle(.borderless).font(.system(size: 12, design: .rounded)).padding(.horizontal, 14).frame(height: 32)
             .onChange(of: query) { selection = matches.first; didNavigate() }
             .onChange(of: matches) { if !matches.contains(selection ?? "") { selection = matches.first; didNavigate() } }
     }

@@ -41,7 +41,7 @@ struct GitFlowSettingsPane: View {
                     ForEach((store.snapshot?.references ?? []).filter { $0.isLocal && config.kind(of: $0.name) != nil }) { ref in
                         HStack {
                             Image(systemName: "arrow.triangle.branch")
-                            VStack(alignment: .leading, spacing: 4) { Text(ref.name).font(.system(size: 12, weight: .medium)); Text(String(ref.hash.prefix(8)) + (ref.isCurrent ? " · HEAD" : "")).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                            VStack(alignment: .leading, spacing: 4) { Text(ref.name).font(.system(size: 12, weight: .medium, design: .rounded)); Text(String(ref.hash.prefix(8)) + (ref.isCurrent ? " · HEAD" : "")).font(.caption.monospaced()).foregroundStyle(.secondary) }
                             Spacer()
                             if config.kind(of: ref.name) != .support { Button("Finish…") { store.manageFlow(.finish(ref.name)) }.disabled(store.activeFlow != nil) }
                             Button("Publish…") { store.manage(.publish(ref, nil, nil, false)) }.disabled(store.managedRemotes.isEmpty)

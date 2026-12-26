@@ -33,7 +33,7 @@ struct StashSaveSheet: View {
 
             TextField("Stash message", text: $message)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12.5))
+                .font(.system(size: 12.5, design: .rounded))
 
             VStack(alignment: .leading, spacing: 9) {
                 Toggle("Include Untracked Files", isOn: $includeUntracked)
@@ -42,7 +42,7 @@ struct StashSaveSheet: View {
                 Toggle("Save Selected Files Only", isOn: $onlySelected)
             }
             .toggleStyle(.checkbox)
-            .font(.system(size: 12))
+            .font(.system(size: 12, design: .rounded))
             .sheetSurface(padding: 12)
 
             if onlySelected {
@@ -52,7 +52,7 @@ struct StashSaveSheet: View {
                             Toggle(isOn: Binding(get: { selected.contains(file.path) }, set: { if $0 { selected.insert(file.path) } else { selected.remove(file.path) } })) {
                                 HStack(spacing: 6) {
                                     StatusBadge(status: file.displayStatus)
-                                    Text(file.path).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
+                                    Text(file.path).font(.system(size: 12, design: .rounded)).lineLimit(1).truncationMode(.middle)
                                 }
                             }
                             .toggleStyle(.checkbox)
@@ -146,40 +146,40 @@ struct StashActionSheet: View {
                     Toggle("Restore Staging Area Status", isOn: $restoreIndex)
                 }
                 .toggleStyle(.checkbox)
-                .font(.system(size: 12))
+                .font(.system(size: 12, design: .rounded))
                 .sheetSurface(padding: 12)
                 Text("If application fails or conflicts occur, the stash is retained. Resolve and stage conflicts before committing the restored work.")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
+                    .font(.system(size: 11.5, design: .rounded)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
             case .rename:
-                TextField("New message", text: $name).textFieldStyle(.roundedBorder).font(.system(size: 12.5))
+                TextField("New message", text: $name).textFieldStyle(.roundedBorder).font(.system(size: 12.5, design: .rounded))
                 Text("Preserves the stored content and staging state. The renamed entry moves to the top of the stash list.")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
+                    .font(.system(size: 11.5, design: .rounded)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
             case .branch:
-                TextField("New branch name", text: $name).textFieldStyle(.roundedBorder).font(.system(size: 12.5))
+                TextField("New branch name", text: $name).textFieldStyle(.roundedBorder).font(.system(size: 12.5, design: .rounded))
                 Text("Creates a branch at the stash's original base, restores its changes and index, then removes the stash after success. Requires a clean working copy.")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
+                    .font(.system(size: 11.5, design: .rounded)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
             case .delete:
                 Text("Removes this stash from the list. Its saved content remains available in Recover Deleted Items.")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
+                    .font(.system(size: 11.5, design: .rounded)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
             case .clear(let stashes):
                 Text("Removes \(stashes.count) stashes after saving recovery records. Working files are unaffected.")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
+                    .font(.system(size: 11.5, design: .rounded)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
             case .files(_, let paths):
                 Text("Applies \(paths.count) selected files to the working copy without changing the index or deleting the stash.")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
+                    .font(.system(size: 11.5, design: .rounded)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
                 ScrollView {
                     Text(paths.joined(separator: "\n")).font(.system(size: 11, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 150)
                 .sheetSurface(padding: 10)
             case .chunk(_, let file, _, _):
-                Text(file.path).font(.system(size: 12, weight: .medium)).sheetSurface(padding: 10)
+                Text(file.path).font(.system(size: 12, weight: .medium, design: .rounded)).sheetSurface(padding: 10)
                 Text("Applies only this chunk to the working copy. The index and stash are retained. The patch must apply cleanly.")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
+                    .font(.system(size: 11.5, design: .rounded)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
             case .lines(_, let file, _, let selection):
-                Text(file.path).font(.system(size: 12, weight: .medium)).sheetSurface(padding: 10)
+                Text(file.path).font(.system(size: 12, weight: .medium, design: .rounded)).sheetSurface(padding: 10)
                 Text("Applies only the \(selection.count) selected changed lines to the working copy. Unselected lines, the index and stash are retained.")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
+                    .font(.system(size: 11.5, design: .rounded)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
             case .save: EmptyView()
             }
 

@@ -48,7 +48,7 @@ struct CommitDetailView: View {
                                         Button { withAnimation(.snappy) { metadataExpanded.toggle() } } label: {
                                             Label(metadataExpanded ? "Less" : "Details", systemImage: metadataExpanded ? "chevron.up" : "chevron.down").labelStyle(.titleAndIcon)
                                         }.buttonStyle(.borderless).help("Show committer, dates and tree")
-                                    }.font(.system(size: 11))
+                                    }.font(.system(size: 11, design: .rounded))
                                     if metadataExpanded {
                                         if let repository = store.repository { SignatureVerificationView(repository: repository, revision: commit.hash).id(commit.hash) }
                                         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
@@ -135,8 +135,8 @@ struct CommitSummaryHeader<Extra: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(subject).font(.system(size: 17, weight: .semibold)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                if !bodyText.isEmpty { Text(bodyText).font(.system(size: 13)).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                Text(subject).font(.system(size: 17, weight: .semibold, design: .rounded)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                if !bodyText.isEmpty { Text(bodyText).font(.system(size: 13, design: .rounded)).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
             }
             if !refs.isEmpty {
                 HStack(spacing: 5) {
@@ -149,13 +149,13 @@ struct CommitSummaryHeader<Extra: View>: View {
             HStack(spacing: 10) {
                 AuthorAvatar(name: author, size: 32)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(author).font(.system(size: 12, weight: .semibold))
-                    Text(email).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(author).font(.system(size: 12, weight: .semibold, design: .rounded))
+                    Text(email).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text(date.picoRelative).font(.system(size: 12, weight: .medium))
-                    Text(date.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(date.picoRelative).font(.system(size: 12, weight: .medium, design: .rounded))
+                    Text(date.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
                 }
             }
             extra
@@ -174,11 +174,11 @@ struct ChangedFilesHeader<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack(spacing: 10) {
-            Text("\(count) files changed").font(.system(size: 12, weight: .semibold))
+            Text("\(count) files changed").font(.system(size: 12, weight: .semibold, design: .rounded))
             DiffStat(additions: additions, deletions: deletions)
             Spacer()
             trailing
-            Button(allExpanded ? "Collapse All" : "Expand All", action: toggle).buttonStyle(.borderless).font(.system(size: 11)).disabled(count == 0)
+            Button(allExpanded ? "Collapse All" : "Expand All", action: toggle).buttonStyle(.borderless).font(.system(size: 11, design: .rounded)).disabled(count == 0)
         }
         .padding(.horizontal, 16).frame(height: 34)
         .overlay(alignment: .top) { Divider() }
@@ -251,7 +251,7 @@ private struct CommitFileDisclosureStyle: DisclosureGroupStyle {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
                         .accessibilityHidden(true)
@@ -470,7 +470,7 @@ struct CommitFilesTreeView: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(detail.files.count) files changed")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                 DiffStat(additions: detail.additions, deletions: detail.deletions, showsBar: false)
             }
@@ -639,18 +639,18 @@ private struct CommitFileTreeFolderRow: View {
             Button(action: toggle) {
                 HStack(spacing: 0) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                         .foregroundStyle(.secondary)
                         .frame(width: WorkingTreeLayout.chevronWidth, height: 24)
                         .padding(.trailing, WorkingTreeLayout.chevronSpacing)
                     HStack(spacing: 8) {
                         Image(systemName: isExpanded ? "folder.fill" : "folder")
-                            .font(.system(size: 12.5, weight: .regular))
+                            .font(.system(size: 12.5, weight: .regular, design: .rounded))
                             .foregroundStyle(.secondary)
                             .frame(width: 17, height: 17)
                         Text(folder.name)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -660,10 +660,10 @@ private struct CommitFileTreeFolderRow: View {
                                 Text("\(folder.changedCount)").foregroundStyle(.tint)
                                 Text("/\(folder.fileCount)").foregroundStyle(.tertiary)
                             }
-                            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                            .font(.system(size: 10.5, weight: .medium, design: .rounded).monospacedDigit())
                         } else {
                             Text("\(folder.fileCount)")
-                                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                                .font(.system(size: 10.5, weight: .medium, design: .rounded).monospacedDigit())
                                 .foregroundStyle(.tertiary)
                         }
                     }
@@ -717,7 +717,7 @@ private struct CommitFileTreeFileRow: View {
                 StatusBadge(status: change.status, selected: isSelected)
             } else {
                 Image(systemName: "doc")
-                    .font(.system(size: 12))
+                    .font(.system(size: 12, design: .rounded))
                     .foregroundStyle(isSelected ? selectedText.opacity(0.85) : .secondary)
                     .frame(width: 17, height: 17)
             }
@@ -730,7 +730,7 @@ private struct CommitFileTreeFileRow: View {
             if let stats = entry.stats {
                 if stats.isBinary {
                     Text("Binary")
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
                         .foregroundStyle(isSelected ? selectedText.opacity(0.8) : .secondary)
                 } else {
                     DiffStat(

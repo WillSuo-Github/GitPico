@@ -50,9 +50,9 @@ struct HistoryRecoverySheet: View {
             case .branch:
                 TextField("recovered/my-commit", text: $branchName)
                     .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 12.5, design: .rounded))
                 Text("Creates a new branch at this commit and keeps the current checkout unchanged.")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11.5, design: .rounded))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 2)
@@ -64,13 +64,13 @@ struct HistoryRecoverySheet: View {
                 }
                 .sheetSurface(padding: 0)
                 Text("Moves the current branch to the selected commit. The current tip is retained for Undo and Reflog recovery.")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11.5, design: .rounded))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 2)
             case .undo(let record, _):
                 Text(record.restoresFiles ? "Restores the branch and tracked files. Commit or stash local edits first." : "Moves the branch tip while preserving the index and every working file. Undoing a commit makes its changes staged again.")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11.5, design: .rounded))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 2)
@@ -86,7 +86,7 @@ struct HistoryRecoverySheet: View {
                 .padding(.horizontal, 2)
             }
             if let error {
-                Text(error).font(.system(size: 11.5)).foregroundStyle(Pico.deletion)
+                Text(error).font(.system(size: 11.5, design: .rounded)).foregroundStyle(Pico.deletion)
             }
 
             ManagementFooter(
@@ -110,11 +110,11 @@ struct HistoryRecoverySheet: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Text(title)
-                    .font(.system(size: 12, weight: selected ? .medium : .regular))
+                    .font(.system(size: 12, weight: selected ? .medium : .regular, design: .rounded))
                     .foregroundStyle(.primary)
                 Spacer(minLength: 8)
                 Image(systemName: "checkmark")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(.tint)
                     .opacity(selected ? 1 : 0)
             }

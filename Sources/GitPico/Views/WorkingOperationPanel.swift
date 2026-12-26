@@ -10,11 +10,11 @@ struct WorkingOperationPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: "arrow.triangle.merge").font(.system(size: 15, weight: .semibold)).foregroundStyle(Pico.warning)
+                Image(systemName: "arrow.triangle.merge").font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Pico.warning)
                     .frame(width: 32, height: 32).background(Pico.warning.opacity(0.15), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text((store.snapshot?.operation ?? .none).inProgressTitle).font(.system(size: 13, weight: .semibold))
-                    Text(count > 0 ? "\(count) unresolved conflicts" : "All conflicts resolved").font(.system(size: 11, weight: .medium)).foregroundStyle(count > 0 ? Pico.deletion : Pico.addition)
+                    Text((store.snapshot?.operation ?? .none).inProgressTitle).font(.system(size: 13, weight: .semibold, design: .rounded))
+                    Text(count > 0 ? "\(count) unresolved conflicts" : "All conflicts resolved").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(count > 0 ? Pico.deletion : Pico.addition)
                 }
                 Spacer(minLength: 0)
                 if let progress = store.rebaseProgress {
@@ -24,8 +24,8 @@ struct WorkingOperationPanel: View {
             if let progress = store.rebaseProgress, progress.total > 0 {
                 ProgressView(value: Double(progress.completed), total: Double(progress.total)).tint(Pico.warning)
             }
-            Text(count > 0 ? "Resolve each file to complete this operation." : store.rebaseProgress?.isEditing == true ? "Stage edits and amend this commit, or Continue without changing it." : "Continue to finish the operation.").font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Toggle("Show only conflicted files", isOn: $onlyConflicts).toggleStyle(.checkbox).font(.system(size: 11))
+            Text(count > 0 ? "Resolve each file to complete this operation." : store.rebaseProgress?.isEditing == true ? "Stage edits and amend this commit, or Continue without changing it." : "Continue to finish the operation.").font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Toggle("Show only conflicted files", isOn: $onlyConflicts).toggleStyle(.checkbox).font(.system(size: 11, design: .rounded))
             HStack(spacing: 6) {
                 Button("Abort…") { confirmAbort = true }
                 if let progress = store.rebaseProgress {

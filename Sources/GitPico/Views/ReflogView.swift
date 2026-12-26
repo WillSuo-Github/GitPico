@@ -16,17 +16,17 @@ struct ReflogView: View {
                 List(selection: $selected) {
                     ForEach(filtered) { entry in
                         HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: eventIcon(entry.message)).font(.system(size: 12, weight: .semibold)).foregroundStyle(eventColor(entry.message))
+                            Image(systemName: eventIcon(entry.message)).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(eventColor(entry.message))
                                 .frame(width: 26, height: 26).background(eventColor(entry.message).opacity(0.14), in: Circle())
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(eventDetail(entry.message)).font(.system(size: 12.5, weight: .medium)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(eventDetail(entry.message)).font(.system(size: 12.5, weight: .medium, design: .rounded)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                                 HStack(spacing: 5) {
                                     Text(eventType(entry.message)).foregroundStyle(eventColor(entry.message)).fontWeight(.semibold)
                                     Text("·")
                                     Text(String(entry.hash.prefix(8))).font(.system(size: 10.5, design: .monospaced))
                                     Spacer(minLength: 0)
                                     Text(entry.date.picoRelative).fixedSize()
-                                }.font(.system(size: 11)).foregroundStyle(.secondary)
+                                }.font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
                             }
                         }.padding(.vertical, 5)
                             .tag(entry.id).help("\(entry.selector) · \(entry.name) <\(entry.email)>")

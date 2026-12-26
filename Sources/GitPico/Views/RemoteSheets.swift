@@ -36,7 +36,7 @@ struct RemoteEditSheet: View {
                 }
                 .sheetSurface(padding: 12)
                 Text("Removes the local remote configuration and its tracking references. The server and its branches are unaffected. Configuration and reference recovery records are retained.")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11.5, design: .rounded))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 2)
@@ -44,7 +44,7 @@ struct RemoteEditSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Name")
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.system(size: 11.5, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                         TextField("Name", text: $name)
                             .labelsHidden()
@@ -54,18 +54,18 @@ struct RemoteEditSheet: View {
                     if action == .edit {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("Fetch URLs")
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: 11.5, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                             roundedEditor($fetch, height: 64)
                         }
                         VStack(alignment: .leading, spacing: 5) {
                             Text("Push URLs (optional)")
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: 11.5, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                             roundedEditor($push, height: 56)
                         }
                         Text("One URL per line. Without push URLs, Git uses the fetch URL. Existing fetch mappings and other remote settings are preserved.")
-                            .font(.system(size: 11))
+                            .font(.system(size: 11, design: .rounded))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -146,7 +146,7 @@ struct RemoteFetchSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     Label("Remote", systemImage: "cloud")
-                        .font(.system(size: 12))
+                        .font(.system(size: 12, design: .rounded))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 10)
                     Picker("Remote", selection: $name) {
@@ -159,7 +159,7 @@ struct RemoteFetchSheet: View {
                 Divider().opacity(0.6)
                 Toggle("All Remotes", isOn: scope)
                     .toggleStyle(.checkbox)
-                    .font(.system(size: 12))
+                    .font(.system(size: 12, design: .rounded))
             }
             .sheetSurface(padding: 12)
 

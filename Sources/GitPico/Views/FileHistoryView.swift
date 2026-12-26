@@ -58,7 +58,7 @@ struct FileHistoryView: View {
             } top: {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(path.isEmpty ? String(localized: "File History") : (path as NSString).lastPathComponent, systemImage: "doc.text.magnifyingglass")
-                        .font(.system(size: 13, weight: .semibold)).lineLimit(2).textSelection(.enabled).help(path)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(2).textSelection(.enabled).help(path)
                     if !path.isEmpty {
                         Text((path as NSString).deletingLastPathComponent.nilIfEmpty ?? String(localized: "repository root"))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle).textSelection(.enabled).help(path)
@@ -83,7 +83,7 @@ struct FileHistoryView: View {
                     Text("From \(String((history?.tip ?? revision).prefix(12)))").help(revision)
                     Spacer()
                     Button { history = nil; limit = 500; Task { await loadHistory() } } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.plain).disabled(isLoading || path.isEmpty)
-                }.font(.system(size: 10)).foregroundStyle(.secondary).padding(10)
+                }.font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary).padding(10)
             }
         } trailing: {
             PinnedScrollPane { insets in
@@ -121,8 +121,8 @@ struct FileHistoryView: View {
                     HStack(spacing: 10) {
                         AuthorAvatar(name: current.commit.author, size: 26)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(current.commit.subject).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                            Text(current.path != path ? "\(current.commit.author) · \(current.commit.date.picoRelative) · \(current.path)" : "\(current.commit.author) · \(current.commit.date.picoRelative)").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Text(current.commit.subject).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1)
+                            Text(current.path != path ? "\(current.commit.author) · \(current.commit.date.picoRelative) · \(current.path)" : "\(current.commit.author) · \(current.commit.date.picoRelative)").font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         }
                         Spacer(minLength: 0)
                         if current.isDeleted { Chip(text: String(localized: "Deleted here"), tint: Pico.deletion) }
@@ -233,7 +233,7 @@ struct BlameView: View {
                                         Text("\(line.author) · \(line.date.formatted(date: .abbreviated, time: .omitted))").foregroundStyle(.secondary).lineLimit(1)
                                     }
                                     Spacer(minLength: 0)
-                                }.font(.system(size: 10)).padding(.horizontal, 10).frame(width: 360, alignment: .leading)
+                                }.font(.system(size: 10, design: .rounded)).padding(.horizontal, 10).frame(width: 360, alignment: .leading)
                             }.buttonStyle(.plain).help("\(line.subject)\n\(line.author) \(line.email)\n\(line.path):\(line.originalNumber)")
                         }.font(.system(size: preferences.diffFontSize, design: .monospaced)).padding(.horizontal, 10).padding(.vertical, 3)
                             .frame(minWidth: geometry.size.width, alignment: .leading).background(line.number.isMultiple(of: 2) ? Color.secondary.opacity(0.035) : .clear)
@@ -258,7 +258,7 @@ struct InspectionErrorView: View {
     let message: String
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 22)).foregroundStyle(Pico.warning).frame(width: 52, height: 52).background(Pico.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 22, design: .rounded)).foregroundStyle(Pico.warning).frame(width: 52, height: 52).background(Pico.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).textSelection(.enabled).frame(maxWidth: 420)
         }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
     }

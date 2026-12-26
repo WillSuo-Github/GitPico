@@ -45,7 +45,7 @@ struct IntegrationSheet: View {
                         Divider().opacity(0.6)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(commit.subject)
-                                .font(.system(size: 12.5, weight: .medium))
+                                .font(.system(size: 12.5, weight: .medium, design: .rounded))
                                 .lineLimit(2)
                             Text(String(commit.hash.prefix(12)))
                                 .font(.system(size: 11, design: .monospaced))
@@ -61,9 +61,9 @@ struct IntegrationSheet: View {
                                     Text("Parent \(index + 1) · \(hash.prefix(12))").tag(index + 1)
                                 }
                             }
-                            .font(.system(size: 12))
+                            .font(.system(size: 12, design: .rounded))
                             Text("Revert reverses the merge's changes relative to this parent.")
-                                .font(.system(size: 11))
+                                .font(.system(size: 11, design: .rounded))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -75,10 +75,10 @@ struct IntegrationSheet: View {
                     if let source = request.sourceReference {
                         HStack(spacing: 4.5) {
                             Image(systemName: source.isRemote ? "cloud" : "arrow.triangle.branch")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Text(source.name)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
@@ -92,15 +92,15 @@ struct IntegrationSheet: View {
                     }
 
                     Image(systemName: "arrow.forward")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(.tertiary)
 
                     HStack(spacing: 4.5) {
                         Image(systemName: "arrow.triangle.branch")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                         Text(currentBranch)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -112,13 +112,13 @@ struct IntegrationSheet: View {
 
             if let loadError {
                 Text(loadError)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11.5, design: .rounded))
                     .foregroundStyle(Pico.deletion)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Text(explanation)
-                .font(.system(size: 11.5))
+                .font(.system(size: 11.5, design: .rounded))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 2)

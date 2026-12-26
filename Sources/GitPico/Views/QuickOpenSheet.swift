@@ -11,8 +11,8 @@ struct QuickOpenSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .medium)).foregroundStyle(.tint)
-                TextField("Jump to a repository", text: $query).textFieldStyle(.plain).font(.system(size: 20, weight: .medium)).focused($focused).onSubmit(open)
+                Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .medium, design: .rounded)).foregroundStyle(.tint)
+                TextField("Jump to a repository", text: $query).textFieldStyle(.plain).font(.system(size: 20, weight: .medium, design: .rounded)).focused($focused).onSubmit(open)
                 Text("⌘⇧O").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(.secondary).padding(.horizontal, 6).padding(.vertical, 2).background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 5))
             }.padding(.horizontal, 18).padding(.vertical, 16)
             Divider()
@@ -21,8 +21,8 @@ struct QuickOpenSheet: View {
                     RepositoryGlyph(name: entry.name, size: 30)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
-                            Text(entry.name).font(.system(size: 13, weight: .semibold))
-                            if entry.favorite { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow) }
+                            Text(entry.name).font(.system(size: 13, weight: .semibold, design: .rounded))
+                            if entry.favorite { Image(systemName: "star.fill").font(.system(size: 9, design: .rounded)).foregroundStyle(.yellow) }
                             RepositoryFolderWarning(state: store.library.folderState(for: entry), isSelected: selected == entry.id)
                         }
                         Text(Pico.abbreviated(entry.path)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)

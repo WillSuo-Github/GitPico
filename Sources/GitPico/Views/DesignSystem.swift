@@ -1,6 +1,19 @@
 import AppKit
 import SwiftUI
 
+extension NSFont {
+    static func picoRounded(ofSize size: CGFloat, weight: NSFont.Weight = .regular, monospacedDigits: Bool = false) -> NSFont {
+        let base = monospacedDigits
+            ? NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+            : NSFont.systemFont(ofSize: size, weight: weight)
+        guard let descriptor = base.fontDescriptor.withDesign(.rounded),
+              let font = NSFont(descriptor: descriptor, size: size) else {
+            return base
+        }
+        return font
+    }
+}
+
 /// Shared visual language: brand colors, metrics and small reusable pieces used across panes.
 enum Pico {
     static let brandTop = Color(red: 1.0, green: 0.604, blue: 0.302)
@@ -82,7 +95,7 @@ struct Chip: View {
             if let icon { Image(systemName: icon).imageScale(.small) }
             Text(text).lineLimit(1).truncationMode(.middle)
         }
-        .font(.system(size: 10, weight: .semibold, design: monospaced ? .monospaced : .default))
+        .font(.system(size: 10, weight: .semibold, design: monospaced ? .monospaced : .rounded))
         .foregroundStyle(filled ? AnyShapeStyle(.white) : AnyShapeStyle(tint))
         .padding(.horizontal, 6).padding(.vertical, 2)
         .background(filled ? AnyShapeStyle(tint) : AnyShapeStyle(tint.opacity(0.14)), in: Capsule())
@@ -117,7 +130,7 @@ struct SectionCaption: View {
     let text: LocalizedStringResource
     init(_ text: LocalizedStringResource) { self.text = text }
     var body: some View {
-        Text(String(localized: text).localizedUppercase).font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(.secondary)
+        Text(String(localized: text).localizedUppercase).font(.system(size: 10, weight: .semibold, design: .rounded)).tracking(0.6).foregroundStyle(.secondary)
     }
 }
 
@@ -152,10 +165,10 @@ struct PaneBar<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack(spacing: 8) {
-            if let icon { Image(systemName: icon).font(.system(size: 13, weight: .medium)).foregroundStyle(.tint).frame(width: 18) }
+            if let icon { Image(systemName: icon).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.tint).frame(width: 18) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                if let subtitle, !subtitle.isEmpty { Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+                Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1).truncationMode(.middle)
+                if let subtitle, !subtitle.isEmpty { Text(subtitle).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
             }
             Spacer(minLength: 8)
             trailing
@@ -191,7 +204,7 @@ struct MetadataRow: View {
         GridRow(alignment: .firstTextBaseline) {
             Text(label).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
             Text(value.isEmpty ? "—" : value).font(.system(size: 11, design: monospaced ? .monospaced : .default)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-        }.font(.system(size: 11))
+        }.font(.system(size: 11, design: .rounded))
     }
 }
 
@@ -213,11 +226,11 @@ struct NoticeBanner<Actions: View>: View {
     @ViewBuilder var actions: Actions
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(tint)
+            Image(systemName: icon).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(tint)
                 .frame(width: 26, height: 26).background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 12, weight: .semibold))
-                if let message { Text(message).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                Text(title).font(.system(size: 12, weight: .semibold, design: .rounded))
+                if let message { Text(message).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 8)
             actions
@@ -254,7 +267,7 @@ struct SheetTitle: View {
     }
     var body: some View {
         HStack(spacing: 11) {
-            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(.tint)
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(.tint)
                 .frame(width: 34, height: 34).background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             Text(title).font(.system(size: 19, weight: .bold, design: .rounded)).lineLimit(2)
         }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
@@ -274,23 +287,23 @@ struct SheetHeader<Trailing: View>: View {
         HStack(alignment: .center, spacing: 10) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(tint)
                     .frame(width: 28, height: 28)
                     .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .lineLimit(2)
                 if let subtitleText, !subtitleText.isEmpty {
                     Text(subtitleText)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11.5, design: .rounded))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11.5, design: .rounded))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -339,13 +352,13 @@ struct SheetInfoRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(label)
-                .font(.system(size: 12))
+                .font(.system(size: 12, design: .rounded))
                 .foregroundStyle(.secondary)
             Spacer(minLength: 10)
             HStack(spacing: 4.5) {
                 if let icon {
                     Image(systemName: icon)
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                 }
                 Text(value.isEmpty ? "—" : value)
@@ -369,10 +382,10 @@ struct SheetNoticeRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: icon)
-                .font(.system(size: 11))
+                .font(.system(size: 11, design: .rounded))
                 .foregroundStyle(iconColor ?? tint)
             Text(text)
-                .font(.system(size: 11.5))
+                .font(.system(size: 11.5, design: .rounded))
                 .foregroundStyle(tint == .secondary ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary.opacity(0.85)))
                 .fixedSize(horizontal: false, vertical: true)
         }

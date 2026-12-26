@@ -62,7 +62,7 @@ struct ConflictResolverView: View {
                                 Button("Use Both") { choose(.both) }
                                 if region?.base != nil { Button("Use Base") { choose(.base) } }
                             }
-                        }.font(.system(size: 12)).controlSize(.regular).padding(10).background(.bar).disabled(store.isBusy)
+                        }.font(.system(size: 12, design: .rounded)).controlSize(.regular).padding(10).background(.bar).disabled(store.isBusy)
                         Divider()
                     }
                 }
@@ -79,7 +79,7 @@ struct ConflictResolverView: View {
                             Text("Result").fontWeight(.semibold)
                             Spacer()
                             Text(document.hasMarkers ? (document.regions.isEmpty ? "Conflict markers remain · edit the result" : "\(document.regions.count) unresolved blocks · edit or choose a version") : "Ready to mark resolved").foregroundStyle(document.hasMarkers ? Pico.warning : Pico.addition)
-                        }.font(.system(size: 11)).padding(.horizontal, 14).frame(height: 30)
+                        }.font(.system(size: 11, design: .rounded)).padding(.horizontal, 14).frame(height: 30)
                     }
                 } bottom: {
                     HStack(spacing: 10) {
@@ -92,7 +92,7 @@ struct ConflictResolverView: View {
                             Button("Save & Mark Resolved") { store.resolveConflict(snapshot, resolution: .edited(result)) }
                                 .buttonStyle(.borderedProminent).disabled(document.hasMarkers).keyboardShortcut("s", modifiers: .command)
                         }
-                    }.font(.system(size: 11)).controlSize(.small).padding(12).disabled(store.isBusy)
+                    }.font(.system(size: 11, design: .rounded)).controlSize(.small).padding(12).disabled(store.isBusy)
                     Text("Saving also stages this file. Draft edits are automatically saved for recovery after restarting.").font(.caption2).foregroundStyle(.secondary).padding(.bottom, 8)
                 }
             } else if let loadError {
@@ -161,7 +161,7 @@ private struct ConflictSourceView: View {
                 Text(stage).foregroundStyle(.secondary)
                 Spacer()
             }
-                .font(.system(size: 11)).padding(.horizontal, 12).frame(height: 29)
+                .font(.system(size: 11, design: .rounded)).padding(.horizontal, 12).frame(height: 29)
         }.frame(maxWidth: .infinity)
     }
 }

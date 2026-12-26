@@ -83,10 +83,10 @@ struct RepositoryActivityButton: View {
             Spacer(minLength: 0)
             if let progress {
                 Text(progress.formattedPercent)
-                    .font(.system(size: 10, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
+                    .font(.system(size: 10, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(.secondary)
                     .fixedSize()
             }
-            Image(systemName: "chevron.up").font(.system(size: 8, weight: .medium)).foregroundStyle(foreground.opacity(0.65))
+            Image(systemName: "chevron.up").font(.system(size: 8, weight: .medium, design: .rounded)).foregroundStyle(foreground.opacity(0.65))
         }
         .padding(.horizontal, 7).padding(.bottom, isRunning ? 3 : 0).frame(width: 164, height: 22)
         .background {
@@ -143,7 +143,7 @@ struct RepositoryActivityDetailsView: View {
             }
             if let feedback {
                 Label(feedback.title, systemImage: feedback.activitySymbol)
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(feedback.activityTint)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(feedback.activityTint)
                     .fixedSize(horizontal: false, vertical: true)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let end = feedback.phase == .running ? context.date : store.feedbackFinishedAt ?? context.date

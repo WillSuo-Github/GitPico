@@ -14,7 +14,7 @@ struct RepositoryFolderWarning: View {
     var body: some View {
         if let warning = state.warning {
             Label(warning, systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .foregroundStyle(tint)
                 .padding(.horizontal, 7).padding(.vertical, 3)
                 .background(tint.opacity(0.14), in: Capsule())

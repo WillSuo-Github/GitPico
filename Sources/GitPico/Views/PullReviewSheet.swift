@@ -40,7 +40,7 @@ struct PullReviewSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(request.pushAfter ? "Synchronize Changes" : "Pull Changes")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 if upstreamResolved {
@@ -74,14 +74,14 @@ struct PullReviewSheet: View {
                     } label: {
                         HStack(spacing: 4.5) {
                             Image(systemName: "cloud")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Text(request.upstream)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Image(systemName: "chevron.down")
-                                .font(.system(size: 8.5, weight: .semibold))
+                                .font(.system(size: 8.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.tertiary)
                         }
                         .padding(.horizontal, 8)
@@ -97,15 +97,15 @@ struct PullReviewSheet: View {
                     .accessibilityValue(request.upstream)
 
                     Image(systemName: request.pushAfter ? "arrow.left.arrow.right" : "arrow.forward")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(.tertiary)
 
                     HStack(spacing: 4.5) {
                         Image(systemName: "arrow.triangle.branch")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                         Text(branch)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -115,7 +115,7 @@ struct PullReviewSheet: View {
 
                     if !upstreamResolved {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 12))
+                            .font(.system(size: 12, design: .rounded))
                             .foregroundStyle(Pico.warning)
                     }
                 }
@@ -126,7 +126,7 @@ struct PullReviewSheet: View {
 
                 if !upstreamResolved {
                     Text("The upstream is not available locally. Pull will fetch it; if it was deleted, update the tracking branch.")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(Pico.warning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -145,9 +145,9 @@ struct PullReviewSheet: View {
         let active = count > 0
         HStack(spacing: 2.5) {
             Image(systemName: icon)
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
             Text("\(count)")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 11, weight: .medium, design: .rounded))
                 .monospacedDigit()
         }
         .foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
@@ -181,16 +181,16 @@ struct PullReviewSheet: View {
             if policy == .rebase {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(Pico.warning)
                     Text("Do not rebase commits others already depend on.")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11.5, design: .rounded))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text(PullPolicy.merge.explanation)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11.5, design: .rounded))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -198,10 +198,10 @@ struct PullReviewSheet: View {
             if request.pushAfter {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "arrow.up.circle")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(.tertiary)
                     Text("After a successful Pull, push the current branch to its configured upstream.")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -211,7 +211,7 @@ struct PullReviewSheet: View {
                 Toggle("Make “\(policy.title)” the default Pull strategy", isOn: $remember)
                     .toggleStyle(.checkbox)
                     .controlSize(.small)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11.5, design: .rounded))
                     .padding(.top, 2)
             }
         }
@@ -222,11 +222,11 @@ struct PullReviewSheet: View {
     private func callout<Trailing: View>(_ icon: String, _ title: String, _ message: String, tint: Color, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
                 .foregroundStyle(tint)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 12, weight: .semibold))
-                Text(message).font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(title).font(.system(size: 12, weight: .semibold, design: .rounded))
+                Text(message).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
             trailing()
@@ -281,12 +281,12 @@ private struct PullStrategyCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .center, spacing: 5) {
                         Text(option.title)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .foregroundStyle(.primary)
                         Spacer(minLength: 2)
                         if isDefault {
                             Text("Default")
-                                .font(.system(size: 9.5, weight: .medium))
+                                .font(.system(size: 9.5, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1.5)
@@ -294,7 +294,7 @@ private struct PullStrategyCard: View {
                         }
                     }
                     Text(summary)
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)

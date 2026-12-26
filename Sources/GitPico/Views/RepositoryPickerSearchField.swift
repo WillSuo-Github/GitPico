@@ -12,7 +12,7 @@ struct RepositoryPickerSearchField: NSViewRepresentable {
     func makeNSView(context: Context) -> RepositoryPickerSearchControl {
         let field = RepositoryPickerSearchControl()
         field.isBezeled = false; field.drawsBackground = false; field.focusRingType = .none
-        field.font = .systemFont(ofSize: 13)
+        field.font = .picoRounded(ofSize: 13)
         field.placeholderString = placeholder
         field.setAccessibilityLabel(field.placeholderString)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)

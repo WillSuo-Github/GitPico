@@ -160,14 +160,14 @@ struct FileTitleBar<Trailing: View>: View {
         HStack(spacing: 9) {
             if let status { StatusBadge(status: status) } else { Image(systemName: "doc.text").foregroundStyle(.secondary) }
             VStack(alignment: .leading, spacing: 1) {
-                Text((path as NSString).lastPathComponent).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                Text((path as NSString).lastPathComponent).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 let detail = [folder, subtitle].filter { !$0.isEmpty }.joined(separator: "  ·  ")
-                if !detail.isEmpty { Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+                if !detail.isEmpty { Text(detail).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
             }.help(path)
             Spacer(minLength: 8)
             trailing
         }
-        .font(.system(size: 12)).padding(.horizontal, 14).frame(height: Pico.headerHeight)
+        .font(.system(size: 12, design: .rounded)).padding(.horizontal, 14).frame(height: Pico.headerHeight)
         .background { if hasBackground { Rectangle().fill(.bar) } }
         .overlay(alignment: .bottom) { if hasBackground { Divider() } }
     }
@@ -179,10 +179,10 @@ struct EmptyPane: View {
     let icon: String
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 26, weight: .regular)).foregroundStyle(.tint)
+            Image(systemName: icon).font(.system(size: 26, weight: .regular, design: .rounded)).foregroundStyle(.tint)
                 .frame(width: 64, height: 64)
                 .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary).multilineTextAlignment(.center)
+            Text(title).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(.primary).multilineTextAlignment(.center)
             if !subtitle.isEmpty { Text(subtitle).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 320) }
         }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
     }

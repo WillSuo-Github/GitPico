@@ -1344,7 +1344,7 @@ private final class SidebarLabelNSView: NSView {
         }
     }
 
-    var font: NSFont = .systemFont(ofSize: 13) {
+    var font: NSFont = .picoRounded(ofSize: 13) {
         didSet {
             if oldValue != font {
                 invalidateIntrinsicContentSize()
@@ -1490,7 +1490,7 @@ private final class SidebarSectionHeaderCellView: NSTableCellView {
         identifier = Self.reuseID
         wantsLayer = true
 
-        titleLabel.font = .systemFont(ofSize: 11, weight: .semibold)
+        titleLabel.font = .picoRounded(ofSize: 11, weight: .semibold)
         titleLabel.textColor = .secondaryLabelColor
         titleLabel.truncationMode = .end
 
@@ -1765,16 +1765,16 @@ private final class SidebarRowCellView: NSTableCellView {
         }
 
         titleLabel.stringValue = title
-        titleLabel.font = .systemFont(ofSize: 13, weight: isBold ? .semibold : .regular)
+        titleLabel.font = .picoRounded(ofSize: 13, weight: isBold ? .semibold : .regular)
 
         if let countBadge {
             countLabel.isHidden = false
             countLabel.stringValue = "\(countBadge)"
             switch countStyle {
             case .workingCopy:
-                countLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .bold)
+                countLabel.font = .picoRounded(ofSize: 10, weight: .bold, monospacedDigits: true)
             case .pill:
-                countLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+                countLabel.font = .picoRounded(ofSize: 11, weight: .medium, monospacedDigits: true)
             }
         } else {
             countLabel.isHidden = true
@@ -1895,10 +1895,10 @@ private final class SidebarWorktreeCellView: NSTableCellView {
         iconView.imageScaling = .scaleNone
         iconView.setAccessibilityElement(false)
 
-        titleLabel.font = .systemFont(ofSize: 13, weight: .regular)
+        titleLabel.font = .picoRounded(ofSize: 13, weight: .regular)
         titleLabel.truncationMode = .middle
 
-        locationLabel.font = .systemFont(ofSize: 10, weight: .regular)
+        locationLabel.font = .picoRounded(ofSize: 10, weight: .regular)
         locationLabel.truncationMode = .middle
 
         addSubview(iconView)
@@ -1990,7 +1990,7 @@ private final class SidebarWorktreeCellView: NSTableCellView {
 private final class SidebarChipNSView: NSView {
     private var text = ""
     private var tint: NSColor = .secondaryLabelColor
-    private let font = NSFont.systemFont(ofSize: 9.5, weight: .medium)
+    private let font = NSFont.picoRounded(ofSize: 9.5, weight: .medium)
     private let pillLayer = CAShapeLayer()
     private let textLayer = CATextLayer()
     override var isFlipped: Bool { true }
@@ -2083,7 +2083,7 @@ private final class CurrentBranchBadgeNSView: NSView {
     private var status: BranchSyncStatus?
     private var isSelected = false
     private var containedBranchName: String?
-    private let font = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .bold)
+    private let font = NSFont.picoRounded(ofSize: 9, weight: .bold, monospacedDigits: true)
     private let fillLayer = CAShapeLayer()
     private let strokeLayer = CAShapeLayer()
     private let textLayer = CATextLayer()

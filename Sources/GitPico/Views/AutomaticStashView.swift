@@ -20,15 +20,15 @@ struct AutomaticStashSheet: View {
                 Divider().opacity(0.6)
                 TextField("Optional Stash Message", text: $message)
                     .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12))
+                    .font(.system(size: 12, design: .rounded))
                 Toggle("Re-Apply Changes After Operation is Finished", isOn: $restoreAfter)
                     .toggleStyle(.checkbox)
-                    .font(.system(size: 12))
+                    .font(.system(size: 12, design: .rounded))
             }
             .sheetSurface(padding: 12)
 
             Text("Includes untracked files. Reapplying restores the staging area too. Saved work remains recoverable if the operation or restoration needs attention.")
-                .font(.system(size: 11))
+                .font(.system(size: 11, design: .rounded))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 2)

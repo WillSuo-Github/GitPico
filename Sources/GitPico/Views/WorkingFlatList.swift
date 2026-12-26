@@ -183,6 +183,7 @@ private struct WorkingFlatRowContent: View {
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
+        .fontDesign(.rounded)
         .environment(\.layoutDirection, direction)
     }
 }

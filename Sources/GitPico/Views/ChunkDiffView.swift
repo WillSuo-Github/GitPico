@@ -47,7 +47,7 @@ struct ChunkDiffView: View {
                                         Text(leftTitle).frame(maxWidth: .infinity, alignment: .leading)
                                         Text(rightTitle).frame(maxWidth: .infinity, alignment: .leading)
                                     }
-                                    .font(.system(size: 10, weight: .semibold)).tracking(0.5)
+                                    .font(.system(size: 10, weight: .semibold, design: .rounded)).tracking(0.5)
                                     .foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 24)
                                     .environment(\.layoutDirection, .leftToRight)
                                 }
@@ -110,7 +110,7 @@ struct ChunkDiffView: View {
                                 .keyboardShortcut(.return, modifiers: [.command, .shift])
                         }
                     }
-                }.font(.system(size: 11)).controlSize(.small).padding(.horizontal, 14).frame(height: 34).disabled(disabled || isLoading)
+                }.font(.system(size: 11, design: .rounded)).controlSize(.small).padding(.horizontal, 14).frame(height: 34).disabled(disabled || isLoading)
             }
         }
         }

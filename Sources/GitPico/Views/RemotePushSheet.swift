@@ -51,10 +51,10 @@ struct RemotePushSheet: View {
                         if !deleting, let selectedSource, source != nil {
                             HStack(spacing: 4.5) {
                                 Image(systemName: selectedSource.isTag ? "tag" : "arrow.triangle.branch")
-                                    .font(.system(size: 10.5, weight: .medium))
+                                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
                                     .foregroundStyle(.secondary)
                                 Text(selectedSource.name)
-                                    .font(.system(size: 11.5, weight: .medium))
+                                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
@@ -68,9 +68,9 @@ struct RemotePushSheet: View {
                     fields.disabled(checking || store.isBusy || store.isFetching)
                     if deleting {
                         Text("Deletes only this reference on the selected server. Existing local commits and references are retained.")
-                            .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            .font(.system(size: 11.5, design: .rounded)).foregroundStyle(.secondary)
                     }
-                    if let failure { Text(failure).font(.system(size: 11.5)).foregroundStyle(Pico.deletion).textSelection(.enabled) }
+                    if let failure { Text(failure).font(.system(size: 11.5, design: .rounded)).foregroundStyle(Pico.deletion).textSelection(.enabled) }
                     HStack(spacing: 8) {
                         if checking {
                             ProgressView().controlSize(.small)
@@ -111,7 +111,7 @@ struct RemotePushSheet: View {
                 }
                 if urls.count == 1 {
                     LabeledContent("") {
-                        Text(pushURL).font(.system(size: 10)).foregroundStyle(.secondary)
+                        Text(pushURL).font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(pushURL)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -138,15 +138,15 @@ struct RemotePushSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                     }
                 }
-            }.font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading)
+            }.font(.system(size: 12, design: .rounded)).frame(maxWidth: .infinity, alignment: .leading)
             if urls.count > 1 {
                 Text("Pushes only to the selected URL.").font(.caption).foregroundStyle(.secondary)
             }
             if !deleting {
                 DisclosureGroup("Advanced", isExpanded: $advanced) {
-                    Toggle("Force Push with Lease", isOn: $lease).font(.system(size: 12)).controlSize(.small)
+                    Toggle("Force Push with Lease", isOn: $lease).font(.system(size: 12, design: .rounded)).controlSize(.small)
                         .foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
-                }.font(.system(size: 12)).foregroundStyle(.secondary)
+                }.font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary)
             }
         }
     }
@@ -227,7 +227,7 @@ struct RemotePushConfirmation: View {
                 .font(.system(size: 11, design: .monospaced))
                 .padding(.top, 6)
             }
-            .font(.system(size: 12))
+            .font(.system(size: 12, design: .rounded))
             HStack(spacing: 8) {
                 Button("Back", action: back).disabled(busy)
                 Spacer()

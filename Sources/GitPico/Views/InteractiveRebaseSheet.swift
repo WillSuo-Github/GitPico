@@ -24,7 +24,7 @@ struct InteractiveRebaseSheet: View {
                 }.fixedSize()
                 Button("Load Plan") { Task { await load() } }.disabled(loading || base.isEmpty)
                 Button("Include Root") { base = "--root"; Task { await load() } }.disabled(loading)
-            }.font(.system(size: 12))
+            }.font(.system(size: 12, design: .rounded))
             if plan != nil {
                 HStack {
                     Text("Replay onto"); TextField(base == "--root" ? "Optional new parent" : "Commit or ref", text: $onto).textFieldStyle(.roundedBorder)
@@ -35,19 +35,19 @@ struct InteractiveRebaseSheet: View {
                             do { try value.applyAutosquash(); steps = value.steps; plan = value } catch { self.error = error.localizedDescription }
                         }
                     }
-                }.font(.system(size: 11))
+                }.font(.system(size: 11, design: .rounded))
                 List(selection: $selected) {
                     ForEach($steps) { $step in
                         HStack(spacing: 10) {
                             Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
-                            Text(step.isMerge ? String(localized: "Merge") : step.action.title).font(.system(size: 11, weight: .medium)).frame(width: 75, alignment: .leading)
+                            Text(step.isMerge ? String(localized: "Merge") : step.action.title).font(.system(size: 11, weight: .medium, design: .rounded)).frame(width: 75, alignment: .leading)
                                 .foregroundStyle(step.action == .drop ? Color.red : step.action == .pick ? Color.secondary : Color.purple)
                             Text(String(step.hash.prefix(8))).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
                             Text(step.message.components(separatedBy: "\n").first ?? "").lineLimit(1).strikethrough(step.action == .drop).foregroundStyle(step.action == .drop ? .secondary : .primary)
                             Spacer()
                             Button { move(step.id, by: -1) } label: { Image(systemName: "chevron.up") }.help("Move commit earlier").disabled(plan?.preserveMerges == true || steps.first?.id == step.id)
                             Button { move(step.id, by: 1) } label: { Image(systemName: "chevron.down") }.help("Move commit later").disabled(plan?.preserveMerges == true || steps.last?.id == step.id)
-                        }.font(.system(size: 12)).buttonStyle(.borderless).padding(.vertical, 4).tag(step.id)
+                        }.font(.system(size: 12, design: .rounded)).buttonStyle(.borderless).padding(.vertical, 4).tag(step.id)
                             .picoDrag(store, .rebaseStep(step.id, planID))
                             .picoRebaseDrop(store, planID: planID) { hash, after in
                                 guard plan?.preserveMerges != true else { return false }
@@ -70,7 +70,7 @@ struct InteractiveRebaseSheet: View {
                         Text("Commit message").fontWeight(.medium)
                         Spacer()
                         Text(steps[index].action == .reword || steps[index].action == .squash ? "Used for Reword / Squash" : "Choose Reword to edit the message").foregroundStyle(.secondary)
-                    }.font(.system(size: 11))
+                    }.font(.system(size: 11, design: .rounded))
                     TextEditor(text: $steps[index].message).font(.system(size: 12, design: .monospaced)).frame(height: 100).padding(6).background(.quaternary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
                         .disabled(steps[index].action != .reword && steps[index].action != .squash).accessibilityLabel("Rebase commit message")
                 }

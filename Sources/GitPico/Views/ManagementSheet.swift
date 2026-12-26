@@ -42,7 +42,7 @@ struct RevisionField: View {
                 ForEach(store.snapshot?.references ?? []) { ref in Button(ref.name) { value = ref.fullName } }
             } label: {
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
                     .frame(width: 24, height: 22)
                     .background(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.055), in: RoundedRectangle(cornerRadius: 6, style: .continuous))

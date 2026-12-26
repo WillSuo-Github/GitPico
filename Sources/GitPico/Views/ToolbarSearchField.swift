@@ -14,6 +14,7 @@ struct ToolbarSearchField: NSViewRepresentable {
         let field = SearchControl()
         field.onClick = { [weak coordinator = context.coordinator] in coordinator?.beginEditing() }
         field.delegate = context.coordinator; field.controlSize = .regular
+        field.font = .picoRounded(ofSize: NSFont.systemFontSize)
         field.sendsSearchStringImmediately = true
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.postsFrameChangedNotifications = true
@@ -93,7 +94,11 @@ struct ToolbarSearchField: NSViewRepresentable {
                 let panel = SearchSuggestionsPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
                 panel.isReleasedWhenClosed = false; panel.isOpaque = false; panel.backgroundColor = .clear
                 panel.hasShadow = true; panel.hidesOnDeactivate = true; panel.level = .popUpMenu
-                panel.contentViewController = NSHostingController(rootView: ToolbarSearchSuggestions(session: session).environment(\.layoutDirection, AppLocalization.layoutDirection))
+                panel.contentViewController = NSHostingController(
+                    rootView: ToolbarSearchSuggestions(session: session)
+                        .fontDesign(.rounded)
+                        .environment(\.layoutDirection, AppLocalization.layoutDirection)
+                )
                 self.panel = panel
             }
             guard let panel else { return }

@@ -110,13 +110,13 @@ struct RepositoryCreationSheet: View {
     private var sourceSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Source")
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 11.5, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
             TextField("Repository URL or local path", text: $source)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12))
+                .font(.system(size: 12, design: .rounded))
             Text("Manage HTTPS accounts in Settings → Authentication. SSH uses your existing agent and host verification.")
-                .font(.system(size: 10.5))
+                .font(.system(size: 10.5, design: .rounded))
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -126,18 +126,18 @@ struct RepositoryCreationSheet: View {
     private var destinationSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Destination")
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 11.5, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 RepositoryGlyph(name: name.isEmpty ? "Git" : name, size: 30)
                     .opacity(name.isEmpty ? 0.45 : 1)
                 TextField("Local folder name", text: Binding(get: { name }, set: { customName = $0 }))
                     .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12))
+                    .font(.system(size: 12, design: .rounded))
             }
             HStack(spacing: 8) {
                 Image(systemName: "folder")
-                    .font(.system(size: 11))
+                    .font(.system(size: 11, design: .rounded))
                     .foregroundStyle(.secondary)
                 Text(destinationURL.map { Pico.abbreviated($0.path) } ?? Pico.abbreviated(parent.path))
                     .font(.system(size: 11, design: .monospaced))
@@ -174,7 +174,7 @@ struct RepositoryCreationSheet: View {
             if recursive {
                 Toggle(isOn: $allowLocalTransport) {
                     Text("Allow local file transport for this clone and its submodules")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(.secondary)
                 }
                 .toggleStyle(.checkbox)
@@ -187,14 +187,14 @@ struct RepositoryCreationSheet: View {
                     Toggle("Download LFS objects now", isOn: $downloadLFS)
                         .toggleStyle(.checkbox)
                     Text("Requires git-lfs. Turn off to clone pointer files and download objects later from Git LFS settings.")
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 10.5, design: .rounded))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.leading, 18)
             }
         }
-        .font(.system(size: 12))
+        .font(.system(size: 12, design: .rounded))
         .padding(12)
     }
 

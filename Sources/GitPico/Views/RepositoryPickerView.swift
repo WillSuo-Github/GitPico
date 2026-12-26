@@ -12,7 +12,7 @@ private struct RepositoryOpeningProgressView: View {
                     ProgressView()
                         .controlSize(.small)
                     Text(title)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(.primary)
                 }
                 .padding(.horizontal, 18)
@@ -111,7 +111,7 @@ struct RepositoryPickerView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 22) {
             HStack(alignment: .center, spacing: 14) {
-                Image(systemName: "arrow.triangle.merge").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                Image(systemName: "arrow.triangle.merge").font(.system(size: 22, weight: .semibold, design: .rounded)).foregroundStyle(.white)
                     .frame(width: 48, height: 48)
                     .background(Pico.brand, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                     .shadow(color: Pico.brandBottom.opacity(0.25), radius: 8, y: 4)
@@ -159,7 +159,7 @@ struct RepositoryPickerView: View {
             } top: {
                 HStack(spacing: 10) {
                     SectionCaption("\(filterTitle)")
-                    Text("\(entries.count)").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+                    Text("\(entries.count)").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.tertiary)
                     Spacer()
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -237,11 +237,11 @@ struct ActionCard: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 17, weight: .medium)).foregroundStyle(.tint)
+                Image(systemName: icon).font(.system(size: 17, weight: .medium, design: .rounded)).foregroundStyle(.tint)
                     .frame(width: 38, height: 38).background(Color.accentColor.opacity(hovering ? 0.18 : 0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 13, weight: .semibold))
-                    Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(title).font(.system(size: 13, weight: .semibold, design: .rounded))
+                    Text(subtitle).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }

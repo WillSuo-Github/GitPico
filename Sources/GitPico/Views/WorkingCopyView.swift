@@ -121,7 +121,7 @@ private struct WorkingListHeader: View {
         let visibleUnstageCount = visibleChanges.count { $0.isStaged && !$0.isConflicted }
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("Changes").font(.system(size: 13, weight: .semibold))
+                Text("Changes").font(.system(size: 13, weight: .semibold, design: .rounded))
                 if !store.changes.isEmpty { Chip(text: "\(store.changes.count)", tint: .accentColor) }
                 Spacer(minLength: 4)
                 Picker("View", selection: $preferences.workingTreeView) {
@@ -163,7 +163,7 @@ private struct WorkingListHeader: View {
                 Spacer(minLength: 4)
                 if stagedCount > 0 { Text("\(stagedCount) staged").foregroundStyle(.tint) }
                 if unstagedCount > 0 { Text("\(unstagedCount) unstaged") }
-            }.font(.system(size: 11)).foregroundStyle(.secondary).truncationMode(.middle)
+            }.font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).truncationMode(.middle)
             HStack(spacing: 8) {
                 if selectionCount > 1 {
                     Button("Stage") { store.stageSelectedFiles() }
@@ -171,7 +171,7 @@ private struct WorkingListHeader: View {
                     Button("Unstage") { store.unstageSelectedFiles() }
                         .disabled(store.isBusy || !selectionActions.canUnstage)
                     Spacer(minLength: 0)
-                    Text("\(selectionCount) selected").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("\(selectionCount) selected").font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
                 } else {
                     visibleStageButtons(stageCount: visibleStageCount, unstageCount: visibleUnstageCount)
                     Spacer(minLength: 0)
@@ -362,7 +362,7 @@ struct WorkingFolderRow: View {
             }
             Button(action: toggleExpansion) {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
                     .foregroundStyle(.secondary)
                     .frame(width: WorkingTreeLayout.chevronWidth, height: 24)
@@ -395,11 +395,11 @@ struct WorkingFolderRow: View {
             Button(action: toggleExpansion) {
                 HStack(spacing: 8) {
                     Image(systemName: isExpanded ? "folder.fill" : "folder")
-                        .font(.system(size: 12.5, weight: .regular))
+                        .font(.system(size: 12.5, weight: .regular, design: .rounded))
                         .foregroundStyle(.secondary)
                         .frame(width: 17, height: 17)
                     Text(folder.name)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -409,10 +409,10 @@ struct WorkingFolderRow: View {
                             Text("\(folder.changedCount)").foregroundStyle(.tint)
                             Text("/\(folder.fileCount)").foregroundStyle(.tertiary)
                         }
-                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded).monospacedDigit())
                     } else {
                         Text("\(folder.fileCount)")
-                            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                            .font(.system(size: 10.5, weight: .medium, design: .rounded).monospacedDigit())
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -498,8 +498,8 @@ struct CommitComposer: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    TextField("Summary", text: $store.commitSubject).textFieldStyle(.plain).font(.system(size: 13, weight: .medium)).focused($subjectFocused).accessibilityLabel("Commit summary")
-                    if !store.commitSubject.isEmpty { Text("\(store.commitSubject.count)").font(.system(size: 10).monospacedDigit()).foregroundStyle(store.commitSubject.count > 72 ? Pico.warning : Color.secondary.opacity(0.6)).help("Summary length; 50–72 characters reads best in logs") }
+                    TextField("Summary", text: $store.commitSubject).textFieldStyle(.plain).font(.system(size: 13, weight: .medium, design: .rounded)).focused($subjectFocused).accessibilityLabel("Commit summary")
+                    if !store.commitSubject.isEmpty { Text("\(store.commitSubject.count)").font(.system(size: 10, design: .rounded).monospacedDigit()).foregroundStyle(store.commitSubject.count > 72 ? Pico.warning : Color.secondary.opacity(0.6)).help("Summary length; 50–72 characters reads best in logs") }
                     CommitComposerTools(isGenerating: ai.isGenerating,
                                         canGenerate: store.aiCommitUnavailableReason(scope: aiScope) == nil,
                                         aiHelp: aiHelp, scope: $aiScope, showBody: $showBody,
@@ -509,7 +509,7 @@ struct CommitComposer: View {
                     VStack(spacing: 0) {
                         Divider().padding(.horizontal, 8)
                         TextEditor(text: $store.commitBody)
-                            .font(.system(size: 12))
+                            .font(.system(size: 12, design: .rounded))
                             .frame(height: Self.bodyEditorHeight)
                             .scrollContentBackground(.hidden)
                             .padding(.horizontal, 5)
@@ -518,7 +518,7 @@ struct CommitComposer: View {
                             .overlay(alignment: .topLeading) {
                                 if store.commitBody.isEmpty {
                                     Text("Description")
-                                        .font(.system(size: 12))
+                                        .font(.system(size: 12, design: .rounded))
                                         .foregroundStyle(.tertiary)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 4)
@@ -534,7 +534,7 @@ struct CommitComposer: View {
             HStack(spacing: 6) {
                 CommitIdentityMenu(store: store, library: workflows).frame(minWidth: 0, maxWidth: 140, alignment: .leading)
                 Spacer(minLength: 2)
-                Toggle("Amend", isOn: $store.amend).toggleStyle(.checkbox).font(.system(size: 11)).fixedSize().disabled(store.isBusy || store.snapshot?.hasHEAD != true).help("Replace the last commit with the staged changes")
+                Toggle("Amend", isOn: $store.amend).toggleStyle(.checkbox).font(.system(size: 11, design: .rounded)).fixedSize().disabled(store.isBusy || store.snapshot?.hasHEAD != true).help("Replace the last commit with the staged changes")
                 Menu {
                     Toggle("Add Signed-off-by Trailer", isOn: $store.signOff)
                     Menu("Insert Template") {
@@ -564,7 +564,7 @@ struct CommitComposer: View {
                     Spacer(minLength: 0)
                     AISettingsButton().buttonStyle(.link)
                     Button { ai.error = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).help("Dismiss")
-                }.font(.system(size: 11)).foregroundStyle(Pico.warning)
+                }.font(.system(size: 11, design: .rounded)).foregroundStyle(Pico.warning)
             }
             if let message = statusMessage {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -572,7 +572,7 @@ struct CommitComposer: View {
                     Text(message.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     Spacer(minLength: 0)
                     if store.commitWarning != nil { Button("Inspect Reflog") { store.navigate(.reflog) }.buttonStyle(.link) }
-                }.font(.system(size: 11)).foregroundStyle(message.color)
+                }.font(.system(size: 11, design: .rounded)).foregroundStyle(message.color)
             }
         }
         .padding(Self.innerPadding)
@@ -658,7 +658,7 @@ struct FilePathLabel: View {
         HStack(spacing: 5) {
             Text((path as NSString).lastPathComponent).foregroundStyle(selectedText ?? .primary).layoutPriority(1)
             if !folder.isEmpty { Text(folder).foregroundStyle(selectedText.map { AnyShapeStyle($0.opacity(0.75)) } ?? AnyShapeStyle(.secondary)).truncationMode(.head) }
-        }.font(.system(size: 12)).lineLimit(1)
+        }.font(.system(size: 12, design: .rounded)).lineLimit(1)
     }
 }
 
@@ -681,7 +681,7 @@ struct WorkingDiffView: View {
                         .help(store.ignoreWhitespace ? "Diff options · whitespace ignored (partial staging is disabled)" : "Diff options")
                 }
                 if store.ignoreWhitespace {
-                    Label("Whitespace changes are hidden, so chunk and line staging is paused.", systemImage: "eye.slash").font(.system(size: 11)).foregroundStyle(Pico.warning)
+                    Label("Whitespace changes are hidden, so chunk and line staging is paused.", systemImage: "eye.slash").font(.system(size: 11, design: .rounded)).foregroundStyle(Pico.warning)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(height: 26).background(Pico.warning.opacity(0.08))
                 }
                 if let error = store.diffError {

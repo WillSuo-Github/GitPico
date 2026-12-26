@@ -51,7 +51,7 @@ struct RepositoryLibraryView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 5) {
                                 Text(entry.name).font(.callout.weight(.semibold))
-                                if entry.favorite { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow) }
+                                if entry.favorite { Image(systemName: "star.fill").font(.system(size: 9, design: .rounded)).foregroundStyle(.yellow) }
                                 RepositoryFolderWarning(state: library.folderState(for: entry), isSelected: selection.contains(entry.id))
                             }
                             Text(Pico.abbreviated(entry.path)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)

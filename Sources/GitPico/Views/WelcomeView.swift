@@ -6,7 +6,7 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 22) {
             VStack(spacing: 14) {
-                Image(systemName: "arrow.triangle.merge").font(.system(size: 40, weight: .semibold)).foregroundStyle(.white)
+                Image(systemName: "arrow.triangle.merge").font(.system(size: 40, weight: .semibold, design: .rounded)).foregroundStyle(.white)
                     .frame(width: 92, height: 92).background(Pico.brand, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .shadow(color: Pico.brandBottom.opacity(0.3), radius: 16, y: 8).padding(.bottom, 4)
                 Text("GitPico").font(.system(size: 38, weight: .bold, design: .rounded))

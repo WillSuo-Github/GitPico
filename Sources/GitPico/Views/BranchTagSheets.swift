@@ -32,7 +32,7 @@ struct BranchCreateSheet: View {
                             Text("·")
                                 .foregroundStyle(.tertiary)
                             Text(commit.subject)
-                                .font(.system(size: 11))
+                                .font(.system(size: 11, design: .rounded))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
@@ -51,10 +51,10 @@ struct BranchCreateSheet: View {
                         .padding(.top, 2)
                 }
             }
-            .font(.system(size: 12))
+            .font(.system(size: 12, design: .rounded))
 
             if let error {
-                Text(error).foregroundStyle(Pico.deletion).font(.system(size: 11.5))
+                Text(error).foregroundStyle(Pico.deletion).font(.system(size: 11.5, design: .rounded))
             }
             if nameIsTaken {
                 SheetNoticeRow(icon: "exclamationmark.triangle.fill", text: String(localized: "A local branch with this name already exists. Choose a different name."), tint: .primary, iconColor: Pico.warning)
@@ -121,7 +121,7 @@ struct TagCreateSheet: View {
                             Text("·")
                                 .foregroundStyle(.tertiary)
                             Text(commit.subject)
-                                .font(.system(size: 11))
+                                .font(.system(size: 11, design: .rounded))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
@@ -144,7 +144,7 @@ struct TagCreateSheet: View {
                             TextField("Signing Key (optional)", text: $key)
                                 .textFieldStyle(.roundedBorder)
                             Text("Uses your existing Git GPG or SSH signing setup.")
-                                .font(.system(size: 11))
+                                .font(.system(size: 11, design: .rounded))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -152,12 +152,12 @@ struct TagCreateSheet: View {
                     .padding(.top, 2)
                 }
             }
-            .font(.system(size: 12))
+            .font(.system(size: 12, design: .rounded))
             .animation(.easeOut(duration: 0.15), value: annotated)
             .animation(.easeOut(duration: 0.15), value: sign)
 
             if let error {
-                Text(error).foregroundStyle(Pico.deletion).font(.system(size: 11.5))
+                Text(error).foregroundStyle(Pico.deletion).font(.system(size: 11.5, design: .rounded))
             }
 
             ManagementFooter(title: "Create Tag", disabled: name.isEmpty || commit == nil || store.isBusy) {
@@ -220,7 +220,7 @@ struct ReferenceEditSheet: View {
                     Divider().opacity(0.6)
                     HStack(spacing: 10) {
                         Text("Track")
-                            .font(.system(size: 12))
+                            .font(.system(size: 12, design: .rounded))
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 10)
                         Picker("Track", selection: $name) {
@@ -245,23 +245,23 @@ struct ReferenceEditSheet: View {
                 if action == .rename {
                     TextField("New name", text: $name)
                         .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 12.5, design: .rounded))
                     if reference.isTag {
                         Text("Preserves the tag object, annotation and signature. An annotated tag's embedded name is unchanged.")
-                            .font(.system(size: 11))
+                            .font(.system(size: 11, design: .rounded))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     Text("The local reference will be removed. Its object is retained in Recover Deleted Items. Remote references are unaffected.")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11.5, design: .rounded))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 2)
                     if reference.isLocal {
                         Toggle("Allow Deleting an Unmerged Branch", isOn: $force)
                             .toggleStyle(.checkbox)
-                            .font(.system(size: 12))
+                            .font(.system(size: 12, design: .rounded))
                             .padding(.horizontal, 2)
                     }
                 }

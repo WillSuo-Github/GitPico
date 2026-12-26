@@ -267,7 +267,7 @@ struct RepositoryToolbarActivityView: View {
             }
         } else {
             Image(systemName: statusSymbol)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
                 .foregroundStyle(statusTint)
                 .frame(width: 15, height: 15)
                 .accessibilityHidden(true)
@@ -281,11 +281,11 @@ struct RepositoryToolbarActivityView: View {
             if isCompactWidth {
                 HStack(spacing: 5) {
                     Text(parts.primary)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 12.5, weight: .medium, design: .rounded))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text(percentText)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(percentColor)
                         .fixedSize()
@@ -293,18 +293,18 @@ struct RepositoryToolbarActivityView: View {
             } else {
                 HStack(spacing: 5) {
                     Text(parts.primary)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 12.5, weight: .medium, design: .rounded))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text("·")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11.5, design: .rounded))
                         .foregroundStyle(.tertiary)
                     Text(progress.stage)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11.5, design: .rounded))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Text(percentText)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(percentColor)
                         .fixedSize()
@@ -313,27 +313,27 @@ struct RepositoryToolbarActivityView: View {
         } else if let detail = parts.detail {
             if isCompactWidth && isRunning {
                 Text(parts.primary)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
             } else {
                 HStack(spacing: 5) {
                     Text(parts.primary)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 12.5, weight: .medium, design: .rounded))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text("·")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11.5, design: .rounded))
                         .foregroundStyle(.tertiary)
                     Text(detail)
-                        .font(.system(size: 12, weight: isRunning ? .regular : .medium))
+                        .font(.system(size: 12, weight: isRunning ? .regular : .medium, design: .rounded))
                         .foregroundStyle(isRunning ? AnyShapeStyle(.secondary) : AnyShapeStyle(statusTint))
                         .lineLimit(1)
                 }
             }
         } else {
             Text(parts.primary)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 12.5, weight: .medium, design: .rounded))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
         }
@@ -342,7 +342,7 @@ struct RepositoryToolbarActivityView: View {
     private func trailingActionButton(help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 9, weight: .bold, design: .rounded))
                 .foregroundStyle(.secondary)
                 .frame(width: 19, height: 19)
                 .background(Circle().fill(Color.primary.opacity(hoveringAction ? 0.14 : 0.07)))

@@ -10,7 +10,7 @@ struct CommitIdentitiesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Commit Identities").font(.system(size: 16, weight: .semibold))
+                Text("Commit Identities").font(.system(size: 16, weight: .semibold, design: .rounded))
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
@@ -102,7 +102,7 @@ struct CommitIdentityMenu: View {
         HStack(spacing: 5) {
             AuthorAvatar(name: store.snapshot?.identity.name.nilIfEmpty ?? "?", size: 18)
             Menu { items } label: { Text(title).lineLimit(1).truncationMode(.tail) }
-                .menuStyle(.borderlessButton).font(.system(size: 11))
+                .menuStyle(.borderlessButton).font(.system(size: 11, design: .rounded))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .help(tooltip)

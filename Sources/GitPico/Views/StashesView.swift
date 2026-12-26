@@ -11,16 +11,16 @@ struct StashesView: View {
                 List(selection: Binding(get: { store.selectedStash?.id }, set: { id in if let stash = stashes.first(where: { $0.id == id }) { store.selectStash(stash) } })) {
                     ForEach(stashes) { stash in
                         HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: "tray.full").font(.system(size: 13)).foregroundStyle(.tint).frame(width: 28, height: 28)
+                            Image(systemName: "tray.full").font(.system(size: 13, design: .rounded)).foregroundStyle(.tint).frame(width: 28, height: 28)
                                 .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(displaySubject(stash)).font(.system(size: 12.5, weight: .medium)).lineLimit(2)
+                                Text(displaySubject(stash)).font(.system(size: 12.5, weight: .medium, design: .rounded)).lineLimit(2)
                                 HStack(spacing: 5) {
                                     if let branch = stashBranch(stash) { Text("on \(branch)").lineLimit(1) ; Text("·") }
                                     Text(stash.date.picoRelative)
                                     Spacer(minLength: 0)
                                     Text(stash.name).font(.system(size: 10, design: .monospaced))
-                                }.font(.system(size: 11)).foregroundStyle(.secondary)
+                                }.font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
                             }
                         }.padding(.vertical, 6).contentShape(Rectangle()).onTapGesture { store.selectStash(stash) }
                         .tag(stash.id).picoDrag(store, .stash(stash))
@@ -90,14 +90,14 @@ struct StashDetailView: View {
                                 Text("Based on").foregroundStyle(.secondary)
                                 HashChip(hash: detail.base, length: 7)
                                 Spacer(minLength: 0)
-                            }.font(.system(size: 11))
+                            }.font(.system(size: 11, design: .rounded))
                         }
                         .staggeredEntrance(isShowing: detailEntered, index: 0, style: .card)
                         ChangedFilesHeader(count: detail.files.count, additions: detail.statistics.values.reduce(0) { $0 + $1.additions }, deletions: detail.statistics.values.reduce(0) { $0 + $1.deletions }, allExpanded: !detail.files.isEmpty && expanded.count == detail.files.count) {
                             expanded = expanded.count == detail.files.count ? [] : Set(detail.files.map(\.path))
                         } trailing: {
                             if !selected.isEmpty {
-                                Label("Drag \(selected.count) to Working Copy", systemImage: "hand.draw").foregroundStyle(.secondary).font(.system(size: 11)).picoDrag(store, .stashFiles(stash, selected.sorted())).help("Drag to Working Copy to apply selected files")
+                                Label("Drag \(selected.count) to Working Copy", systemImage: "hand.draw").foregroundStyle(.secondary).font(.system(size: 11, design: .rounded)).picoDrag(store, .stashFiles(stash, selected.sorted())).help("Drag to Working Copy to apply selected files")
                                 Button("Apply \(selected.count) Selected…") { store.stashAction(.files(stash, selected.sorted())) }.controlSize(.small).disabled(store.isBusy)
                             }
                         }

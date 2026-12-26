@@ -47,11 +47,11 @@ struct ToolbarSearchSuggestions: View {
     private func suggestion(title: String, subtitle: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 12, weight: .medium)).foregroundStyle(selected ? Color.white : Color.accentColor)
+                Image(systemName: icon).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(selected ? Color.white : Color.accentColor)
                     .frame(width: 26, height: 26).background(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.accentColor.opacity(0.12)), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                    Text(subtitle).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(title).font(.system(size: 12, weight: .medium, design: .rounded)).lineLimit(1).truncationMode(.middle)
+                    Text(subtitle).font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
             }.padding(.horizontal, 9).frame(height: 46).contentShape(Rectangle())

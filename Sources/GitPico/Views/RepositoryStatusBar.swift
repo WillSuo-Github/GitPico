@@ -47,7 +47,7 @@ struct RepositoryStatusBar: View {
                     .buttonStyle(.borderless).disabled(store.isBusy).help("Refresh (⌘R)").accessibilityLabel("Refresh")
             }
         }
-        .font(.system(size: 11)).lineLimit(1).padding(.horizontal, 14)
+        .font(.system(size: 11, design: .rounded)).lineLimit(1).padding(.horizontal, 14)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .frame(height: Self.height)
         .background {

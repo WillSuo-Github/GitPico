@@ -328,7 +328,7 @@ struct HistoryCommitTable: NSViewRepresentable {
                 let cell = tableView.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? NSTableCellView()
                 if cell.textField == nil {
                     let label = NSTextField(labelWithString: "")
-                    label.font = .systemFont(ofSize: 10, weight: .semibold)
+                    label.font = .picoRounded(ofSize: 10, weight: .semibold)
                     label.textColor = .secondaryLabelColor
                     label.frame = NSRect(x: 12, y: 5, width: 260, height: 16)
                     label.autoresizingMask = [.width]
@@ -399,7 +399,7 @@ private final class HistoryCommitCell: NSTableCellView {
     }
     private static func label(size: CGFloat, weight: NSFont.Weight = .regular, monospaced: Bool = false, alignment: NSTextAlignment = .left) -> NSTextField {
         let field = NSTextField(labelWithString: "")
-        field.font = monospaced ? .monospacedSystemFont(ofSize: size, weight: weight) : .systemFont(ofSize: size, weight: weight)
+        field.font = monospaced ? .monospacedSystemFont(ofSize: size, weight: weight) : .picoRounded(ofSize: size, weight: weight)
         field.alignment = alignment
         field.lineBreakMode = .byTruncatingTail
         field.maximumNumberOfLines = 1
@@ -517,7 +517,7 @@ private final class HistoryCommitCell: NSTableCellView {
             NSColor.white.withAlphaComponent(0.18).setStroke(); circle.lineWidth = 0.5; circle.stroke()
         }
         let initialsColor: NSColor = content.isIncoming ? (emphasized ? .alternateSelectedControlTextColor : .secondaryLabelColor) : .white
-        drawText(Pico.monogram(commit.author), in: avatar.insetBy(dx: 1, dy: size * 0.23), font: .systemFont(ofSize: size * 0.38, weight: .semibold), color: initialsColor, alignment: .center)
+        drawText(Pico.monogram(commit.author), in: avatar.insetBy(dx: 1, dy: size * 0.23), font: .picoRounded(ofSize: size * 0.38, weight: .semibold), color: initialsColor, alignment: .center)
         let top = compact ? (bounds.height - 16) / 2 : 7.0
         let pending = syncIndicatorRect(y: top)
         drawBadge(commit.decorations, in: badgeRect(commit.decorations, y: top, before: pending))

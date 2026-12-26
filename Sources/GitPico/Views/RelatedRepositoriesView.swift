@@ -13,16 +13,16 @@ struct WorktreesView: View {
                 List(entries, selection: $store.selectedWorktreePaths) { entry in
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: entry.locked != nil ? "lock.fill" : entry.prunable != nil ? "exclamationmark.triangle.fill" : "folder.fill")
-                            .font(.system(size: 13)).foregroundStyle(entry.prunable != nil ? Pico.warning : Color.accentColor)
+                            .font(.system(size: 13, design: .rounded)).foregroundStyle(entry.prunable != nil ? Pico.warning : Color.accentColor)
                             .frame(width: 28, height: 28).background((entry.prunable != nil ? Pico.warning : Color.accentColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 5) {
-                                Text(store.worktreeTitle(entry)).font(.system(size: 12.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                                Text(store.worktreeTitle(entry)).font(.system(size: 12.5, weight: .medium, design: .rounded)).lineLimit(1).truncationMode(.middle)
                                 if entry.isMain { Chip(text: String(localized: "Main"), tint: .secondary) }
                                 if store.snapshot?.root.path == entry.path { Chip(text: String(localized: "Current"), tint: .accentColor) }
                             }
-                            Label(store.worktreePresentation.branch(for: entry) ?? (entry.isBare ? String(localized: "Bare repository") : String(localized: "Detached HEAD")), systemImage: "arrow.triangle.branch").font(.system(size: 11)).foregroundStyle(.secondary)
-                            Text(store.worktreePresentation.location(for: entry)).font(.system(size: 11)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle).help(entry.path)
+                            Label(store.worktreePresentation.branch(for: entry) ?? (entry.isBare ? String(localized: "Bare repository") : String(localized: "Detached HEAD")), systemImage: "arrow.triangle.branch").font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
+                            Text(store.worktreePresentation.location(for: entry)).font(.system(size: 11, design: .rounded)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle).help(entry.path)
                         }
                     }.padding(.vertical, 4).tag(entry.id).contentShape(Rectangle()).contextMenu { if store.selectedWorktreePaths.count > 1 { Button("Manage Selected Worktrees…") { store.relatedAdministration(.worktrees(store.worktrees.filter { store.selectedWorktreePaths.contains($0.id) })) }.disabled(store.isBusy); Divider() }; WorktreeContextActions(store: store, entry: entry) }
                 }.listStyle(.plain).pinnedScrollInsets(insets)
@@ -38,10 +38,10 @@ struct WorktreesView: View {
                     if let entry = selected {
                         VStack(alignment: .leading, spacing: 16) {
                             HStack(spacing: 12) {
-                                Image(systemName: "folder.badge.gearshape").font(.system(size: 20)).foregroundStyle(.tint).frame(width: 44, height: 44).background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                Image(systemName: "folder.badge.gearshape").font(.system(size: 20, design: .rounded)).foregroundStyle(.tint).frame(width: 44, height: 44).background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(store.worktreeTitle(entry)).font(.system(size: 17, weight: .semibold))
-                                    Text(store.snapshot?.root.path == entry.path ? "This is the current working tree" : entry.isMain ? "Main working tree" : "Linked worktree").font(.system(size: 12)).foregroundStyle(.secondary)
+                                    Text(store.worktreeTitle(entry)).font(.system(size: 17, weight: .semibold, design: .rounded))
+                                    Text(store.snapshot?.root.path == entry.path ? "This is the current working tree" : entry.isMain ? "Main working tree" : "Linked worktree").font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Menu("Manage") { WorktreeContextActions(store: store, entry: entry) }.fixedSize().controlSize(.small).disabled(store.isBusy)
@@ -123,12 +123,12 @@ struct SubmodulesView: View {
             PersistentSplitView(name: "submodules", width: 340) {
                 List(entries, selection: $selection) { entry in
                     HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "shippingbox.fill").font(.system(size: 13)).foregroundStyle(needsAttention(entry) ? Pico.warning : Color.accentColor)
+                        Image(systemName: "shippingbox.fill").font(.system(size: 13, design: .rounded)).foregroundStyle(needsAttention(entry) ? Pico.warning : Color.accentColor)
                             .frame(width: 28, height: 28).background((needsAttention(entry) ? Pico.warning : Color.accentColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(entry.path).font(.system(size: 12.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                            Text(entry.status).font(.system(size: 11, weight: .medium)).foregroundStyle(needsAttention(entry) ? Pico.warning : Pico.addition)
-                            Text(entry.url).font(.system(size: 11)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+                            Text(entry.path).font(.system(size: 12.5, weight: .medium, design: .rounded)).lineLimit(1).truncationMode(.middle)
+                            Text(entry.status).font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(needsAttention(entry) ? Pico.warning : Pico.addition)
+                            Text(entry.url).font(.system(size: 11, design: .rounded)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
                         }
                     }.padding(.vertical, 4).tag(entry.id).contentShape(Rectangle()).onTapGesture(count: 2) { if entry.initialized { store.openSubmodule(entry) } else { store.manageSubmodule(.manage(entry, .initialize)) } }.contextMenu { if selection.count > 1 { Button("Manage Selected Submodules…") { store.relatedAdministration(.submodules(store.submodules.filter { selection.contains($0.id) })) }.disabled(store.isBusy); Divider() }; SubmoduleContextActions(store: store, entry: entry) }
                 }.listStyle(.plain).pinnedScrollInsets(insets)
@@ -139,10 +139,10 @@ struct SubmodulesView: View {
                     if let entry = selected {
                         VStack(alignment: .leading, spacing: 16) {
                             HStack(spacing: 12) {
-                                Image(systemName: "shippingbox").font(.system(size: 20)).foregroundStyle(.tint).frame(width: 44, height: 44).background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                Image(systemName: "shippingbox").font(.system(size: 20, design: .rounded)).foregroundStyle(.tint).frame(width: 44, height: 44).background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.path).font(.system(size: 17, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                                    Text(entry.status).font(.system(size: 12, weight: .medium)).foregroundStyle(needsAttention(entry) ? Pico.warning : Pico.addition)
+                                    Text(entry.path).font(.system(size: 17, weight: .semibold, design: .rounded)).lineLimit(1).truncationMode(.middle)
+                                    Text(entry.status).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(needsAttention(entry) ? Pico.warning : Pico.addition)
                                 }
                                 Spacer()
                                 Menu("Manage") { SubmoduleContextActions(store: store, entry: entry) }.fixedSize().controlSize(.small).disabled(store.isBusy)

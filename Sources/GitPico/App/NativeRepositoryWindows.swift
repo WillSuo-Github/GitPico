@@ -169,7 +169,11 @@ import SwiftUI
                                               sidebarTitlebar: sidebarTitlebar) { [weak self] in
             self?.updateDescriptor(tab.id)
         }
-        window.contentViewController = NSHostingController(rootView: content.environment(\.layoutDirection, AppLocalization.layoutDirection))
+        window.contentViewController = NSHostingController(
+            rootView: content
+                .fontDesign(.rounded)
+                .environment(\.layoutDirection, AppLocalization.layoutDirection)
+        )
         window.addTitlebarAccessoryViewController(sidebarTitlebar)
         window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 1420, height: 900)), display: false)
         if permitsPresentation {

@@ -104,7 +104,7 @@ struct AccountRepositoriesView: View {
     private var header: some View {
         HStack(spacing: 14) {
             Image(systemName: "cloud")
-                .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                .font(.system(size: 22, weight: .semibold, design: .rounded)).foregroundStyle(.white)
                 .frame(width: 48, height: 48)
                 .background(Pico.brand, in: RoundedRectangle(cornerRadius: 13))
             VStack(alignment: .leading, spacing: 3) {

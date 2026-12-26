@@ -166,7 +166,7 @@ struct SidebarView: View {
                 Button("Recover Deleted Items…") { store.manage(.recovery) }
             } label: { Image(systemName: "plus") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().disabled(store.isBusy).help("Add branch, tag, remote, worktree or submodule")
             Button { store.navigate(.repositorySettings) } label: { Image(systemName: "gearshape") }.buttonStyle(.borderless).help("Repository settings (⌘5)")
-        }.font(.system(size: 11)).padding(.horizontal, 10).frame(height: Self.filterBarHeight)
+        }.font(.system(size: 11, design: .rounded)).padding(.horizontal, 10).frame(height: Self.filterBarHeight)
     }
 
     private func setSectionExpanded(_ kind: SidebarSectionKind, _ expanded: Bool) {
@@ -220,7 +220,7 @@ struct SidebarRowLabel<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.system(size: 12.5, weight: .regular))
+                .font(.system(size: 12.5, weight: .regular, design: .rounded))
                 .foregroundStyle(iconColor)
                 .frame(width: 15, alignment: .center)
                 .accessibilityHidden(true)
@@ -252,14 +252,14 @@ struct SidebarRepositoryHeader: View {
                     RepositoryGlyph(name: name, size: 32)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
-                            Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                            Text(name).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1).truncationMode(.middle)
                             if store.isLinkedWorktree { Chip(text: String(localized: "Worktree"), tint: .accentColor) }
                         }
                         SidebarHeadSummary(branch: snapshot.branch, ahead: snapshot.ahead, behind: snapshot.behind,
                                            worktreeName: store.isLinkedWorktree ? store.currentWorktree.map { store.worktreeTitle($0) } : nil)
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.tertiary)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 8)
                 .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: Pico.corner, style: .continuous))
@@ -297,6 +297,6 @@ private struct SidebarHeadSummary: View {
             Text(branch).lineLimit(1).truncationMode(.middle)
             if ahead > 0 { Text("↑\(ahead)").monospacedDigit() }
             if behind > 0 { Text("↓\(behind)").monospacedDigit() }
-        }.font(.system(size: 11)).foregroundStyle(.secondary)
+        }.font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
     }
 }

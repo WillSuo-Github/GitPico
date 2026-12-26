@@ -22,10 +22,10 @@ struct BranchesReviewView: View {
                     ForEach(visible, id: \.branch.id) { comparison in
                         HStack(spacing: 10) {
                             Image(systemName: comparison.isMerged ? "checkmark.circle.fill" : "arrow.triangle.branch")
-                                .font(.system(size: 14)).foregroundStyle(comparison.isMerged ? Pico.addition : Color.accentColor)
+                                .font(.system(size: 14, design: .rounded)).foregroundStyle(comparison.isMerged ? Pico.addition : Color.accentColor)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(comparison.branch.name).font(.system(size: 12.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                                Text(comparison.branch.upstream.isEmpty ? String(localized: "No tracking branch") : comparison.branch.upstream).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                                Text(comparison.branch.name).font(.system(size: 12.5, weight: .medium, design: .rounded)).lineLimit(1).truncationMode(.middle)
+                                Text(comparison.branch.upstream.isEmpty ? String(localized: "No tracking branch") : comparison.branch.upstream).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer(minLength: 4)
                             AheadBehind(ahead: comparison.ahead, behind: comparison.behind)
@@ -55,7 +55,7 @@ struct BranchesReviewView: View {
                                 stat("\(item.files.count)", String(localized: "files", comment: "Label under a changed-file count"), Pico.modified)
                                 Spacer()
                                 Label(item.isMerged ? "Fully merged into \(baseName)" : "Has changes not in \(baseName)", systemImage: item.isMerged ? "checkmark.seal.fill" : "exclamationmark.circle")
-                                    .font(.system(size: 12, weight: .medium)).foregroundStyle(item.isMerged ? Pico.addition : Pico.warning)
+                                    .font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(item.isMerged ? Pico.addition : Pico.warning)
                             }.card(padding: 12)
                             .staggeredEntrance(isShowing: detailEntered, index: 1, style: .card)
                             Picker("Detail", selection: $changeset) { Text("Commits").tag(false); Text("Changed Files").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -70,8 +70,8 @@ struct BranchesReviewView: View {
                                     HStack(spacing: 10) {
                                         AuthorAvatar(name: commit.author, size: 24)
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(commit.subject).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
-                                            Text("\(commit.author) · \(commit.shortHash) · \(commit.date.picoRelative)").font(.system(size: 11)).foregroundStyle(.secondary)
+                                            Text(commit.subject).font(.system(size: 12.5, weight: .medium, design: .rounded)).lineLimit(1)
+                                            Text("\(commit.author) · \(commit.shortHash) · \(commit.date.picoRelative)").font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
                                         }
                                         Spacer(minLength: 0)
                                     }.padding(.vertical, 3).contentShape(Rectangle())
@@ -88,7 +88,7 @@ struct BranchesReviewView: View {
             }
         } top: {
             PaneBar(title: "Branches Review", subtitle: String(localized: "\(comparisons.count) local branches compared with \(baseName)") + " · " + String(localized: "\(comparisons.filter(\.isMerged).count) merged"), icon: "arrow.left.arrow.right") {
-                Text("Base").foregroundStyle(.secondary).font(.system(size: 11))
+                Text("Base").foregroundStyle(.secondary).font(.system(size: 11, design: .rounded))
                 Picker("Base branch", selection: $base) { ForEach(branches) { Text($0.name).tag($0.fullName) } }.labelsHidden().fixedSize()
                 Button("Review Cleanup…") { showingCleanup = true }.controlSize(.small).disabled(base.isEmpty || store.isBusy)
             }
@@ -113,7 +113,7 @@ struct BranchesReviewView: View {
     private func stat(_ value: String, _ label: String, _ tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(value).font(.system(size: 20, weight: .semibold, design: .rounded)).foregroundStyle(tint)
-            Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(label).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
         }
     }
 }
@@ -127,7 +127,7 @@ struct AheadBehind: View {
             Label("\(ahead)", systemImage: "arrow.up").foregroundStyle(ahead > 0 ? Color.accentColor : Color.secondary.opacity(0.6))
             Label("\(behind)", systemImage: "arrow.down").foregroundStyle(behind > 0 ? Color.primary.opacity(0.75) : Color.secondary.opacity(0.6))
         }
-        .labelStyle(AheadBehindLabelStyle()).font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+        .labelStyle(AheadBehindLabelStyle()).font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
         .padding(.horizontal, 7).padding(.vertical, 3)
         .background(.quaternary.opacity(0.5), in: Capsule())
         .help("\(ahead) commits ahead · \(behind) commits behind")

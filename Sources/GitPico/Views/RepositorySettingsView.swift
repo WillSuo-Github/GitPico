@@ -16,9 +16,9 @@ struct RepositorySettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "gearshape").foregroundStyle(.tint).font(.system(size: 20))
+                Image(systemName: "gearshape").foregroundStyle(.tint).font(.system(size: 20, design: .rounded))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Repository Settings").font(.system(size: 16, weight: .semibold))
+                    Text("Repository Settings").font(.system(size: 16, weight: .semibold, design: .rounded))
                     Text(store.repositoryDisplayName).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -79,8 +79,8 @@ struct RepositorySettingsView: View {
                 HStack(spacing: 12) {
                     RepositoryGlyph(name: store.workspace?.tab(for: store)?.title ?? store.title, size: 40)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(store.workspace?.tab(for: store)?.title ?? store.title).font(.system(size: 15, weight: .semibold))
-                        Text(Pico.abbreviated(store.snapshot?.root.path ?? "")).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
+                        Text(store.workspace?.tab(for: store)?.title ?? store.title).font(.system(size: 15, weight: .semibold, design: .rounded))
+                        Text(Pico.abbreviated(store.snapshot?.root.path ?? "")).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
                     }
                     Spacer()
                     Button("Reveal in Finder") { if let root = store.snapshot?.root { NSWorkspace.shared.activateFileViewerSelecting([root]) } }.controlSize(.small)
@@ -96,7 +96,7 @@ struct RepositorySettingsView: View {
             } header: { Text("Signing") } footer: { Text("Uses the repository's existing GPG or SSH signing setup.").font(.caption).foregroundStyle(.secondary) }
             Section {
                 ForEach(store.managedRemotes) { remote in
-                    LabeledContent { Text(remote.fetchURL).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled) } label: { Label(remote.name, systemImage: "cloud") }
+                    LabeledContent { Text(remote.fetchURL).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled) } label: { Label(remote.name, systemImage: "cloud") }
                 }
                 if store.managedRemotes.isEmpty { Text("No remotes configured.").foregroundStyle(.secondary) }
             } header: {
@@ -114,7 +114,7 @@ struct IgnoreFileEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(kind == .ignores ? "Shared ignore rules" : "Local exclude rules").font(.system(size: 15, weight: .semibold))
+                    Text(kind == .ignores ? "Shared ignore rules" : "Local exclude rules").font(.system(size: 15, weight: .semibold, design: .rounded))
                     Text(kind == .ignores ? "Versioned in .gitignore and shared with everyone who clones the repository." : "Stored in .git/info/exclude; affects only this working directory and is never committed.").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()

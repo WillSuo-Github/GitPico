@@ -27,7 +27,7 @@ struct RevisionComparisonView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "arrow.left.arrow.right").font(.system(size: 13, weight: .medium)).foregroundStyle(.tint)
+                Image(systemName: "arrow.left.arrow.right").font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.tint)
                 revisionField("From", text: $left)
                 Button { swap(&left, &right) } label: { Image(systemName: "arrow.left.arrow.right.circle") }.buttonStyle(.borderless).help("Swap revisions")
                 revisionField("To", text: $right)
@@ -37,7 +37,7 @@ struct RevisionComparisonView: View {
                     Picker("Context Lines", selection: $context) { ForEach([3, 7, 15, 30], id: \.self) { Text("\($0) lines").tag($0) } }
                 } label: { Image(systemName: mergeBase || ignoreWhitespace ? "ellipsis.circle.fill" : "ellipsis.circle") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Comparison options")
                 Button("Compare") { request = UUID() }.buttonStyle(.borderedProminent).disabled(loading || left.isEmpty || right.isEmpty).keyboardShortcut(.return, modifiers: [.command, .option])
-            }.font(.system(size: 12)).padding(.horizontal, 14).frame(height: Pico.headerHeight).background(.bar).overlay(alignment: .bottom) { Divider() }
+            }.font(.system(size: 12, design: .rounded)).padding(.horizontal, 14).frame(height: Pico.headerHeight).background(.bar).overlay(alignment: .bottom) { Divider() }
             if loading { ProgressView("Comparing revisions…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if let error { InspectionErrorView(message: error) }
             else if let comparison {
@@ -76,7 +76,7 @@ struct RevisionComparisonView: View {
     }
     private func revisionField(_ title: LocalizedStringResource, text: Binding<String>) -> some View {
         HStack(spacing: 6) {
-            Text(title).foregroundStyle(.secondary).font(.system(size: 11, weight: .medium))
+            Text(title).foregroundStyle(.secondary).font(.system(size: 11, weight: .medium, design: .rounded))
             TextField("Branch, tag, or commit", text: text).textFieldStyle(.roundedBorder).font(.system(size: 12, design: .monospaced))
             Menu {
                 Button("HEAD") { text.wrappedValue = "HEAD" }

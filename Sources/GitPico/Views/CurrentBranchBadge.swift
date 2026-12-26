@@ -50,7 +50,7 @@ struct CurrentBranchBadge: View {
             let border: Color = highlighted ? .primary.opacity(0.8) : tint.opacity(colorScheme == .dark ? 0.85 : 0.78)
             let fill: Color = highlighted ? .primary.opacity(0.12) : tint.opacity(colorScheme == .dark ? 0.14 : 0.08)
             Text(status.text)
-                .font(.system(size: 9)).bold().monospacedDigit().fixedSize()
+                .font(.system(size: 9, design: .rounded)).bold().monospacedDigit().fixedSize()
                 .textCase(nil)
                 .foregroundStyle(foreground)
                 .padding(.horizontal, 6).padding(.vertical, 2.5)
@@ -69,7 +69,7 @@ struct CurrentBranchBadge: View {
             // Choose the higher-contrast black or white ink for the resolved accent.
             let ink: Color = luminance > 0.179 ? .black : .white
             Text(status.text)
-                .font(.system(size: 9)).bold().monospacedDigit().fixedSize()
+                .font(.system(size: 9, design: .rounded)).bold().monospacedDigit().fixedSize()
                 .textCase(nil)
                 .foregroundStyle(ink)
                 .padding(.horizontal, 6).padding(.vertical, 3)

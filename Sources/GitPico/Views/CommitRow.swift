@@ -35,7 +35,7 @@ struct CommitRow: View {
                 AuthorAvatar(name: commit.author, size: compact ? 20 : 26)
                 VStack(alignment: .leading, spacing: compact ? 0 : 3) {
                     HStack(spacing: 6) {
-                        Text(commit.subject).font(.system(size: 12.5, weight: .medium)).foregroundStyle(selected ? selectionColor : .primary).lineLimit(1).help(commit.subject)
+                        Text(commit.subject).font(.system(size: 12.5, weight: .medium, design: .rounded)).foregroundStyle(selected ? selectionColor : .primary).lineLimit(1).help(commit.subject)
                         Spacer(minLength: 0)
                         if !commit.decorations.isEmpty {
                             CommitReferenceBadge(decorations: commit.decorations, selected: selected)
@@ -48,7 +48,7 @@ struct CommitRow: View {
                             Text(commit.shortHash).font(.system(size: 10.5, design: .monospaced))
                             Spacer(minLength: 0)
                             Text(commit.date.picoRelative).fixedSize().lineLimit(1).help(commit.date.formatted(date: .complete, time: .shortened))
-                        }.font(.system(size: 11)).foregroundStyle(secondary)
+                        }.font(.system(size: 11, design: .rounded)).foregroundStyle(secondary)
                     }
                 }
             }
@@ -94,7 +94,7 @@ struct CommitReferenceBadge: View {
         .padding(.horizontal, 5).padding(.vertical, 1.5)
         .foregroundStyle(selected ? selectionColor : (badge.isHead ? .white : tint))
         .background(selected ? AnyShapeStyle(selectionColor.opacity(0.2)) : badge.isHead ? AnyShapeStyle(tint) : AnyShapeStyle(tint.opacity(0.15)), in: Capsule())
-        .font(.system(size: 9.5, weight: .semibold))
+        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
         .frame(maxWidth: decorations.count > 1 ? 165 : 130, alignment: .trailing).fixedSize(horizontal: false, vertical: true)
         .help(([String(localized: "References")] + decorations).joined(separator: "\n"))
     }

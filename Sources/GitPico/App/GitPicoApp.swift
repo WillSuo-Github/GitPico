@@ -7,7 +7,11 @@ struct GitPicoApp: App {
     private var workspace: RepositoryWorkspace { appDelegate.workspace }
 
     var body: some Scene {
-        Settings { SettingsView(tools: workspace.activeStore.toolPreferences, store: workspace.activeStore).environment(\.layoutDirection, AppLocalization.layoutDirection) }
+        Settings {
+            SettingsView(tools: workspace.activeStore.toolPreferences, store: workspace.activeStore)
+                .fontDesign(.rounded)
+                .environment(\.layoutDirection, AppLocalization.layoutDirection)
+        }
             .commands {
                 ToolbarCommands()
                 RepositoryCommands(store: workspace.activeStore)
@@ -111,7 +115,7 @@ struct SettingsView: View {
         Form {
             Section {
                 HStack(spacing: 14) {
-                    Image(systemName: "arrow.triangle.merge").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                    Image(systemName: "arrow.triangle.merge").font(.system(size: 22, weight: .semibold, design: .rounded)).foregroundStyle(.white)
                         .frame(width: 48, height: 48).background(Pico.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("GitPico").font(.system(size: 17, weight: .bold, design: .rounded))

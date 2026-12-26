@@ -27,14 +27,14 @@ struct CommitComposerTools: View {
                 }
             } label: {
                 Image(systemName: "text.alignleft")
-                    .font(.system(size: 12, weight: .regular)).frame(width: 24)
+                    .font(.system(size: 12, weight: .regular, design: .rounded)).frame(width: 24)
             }
             .buttonStyle(CommitToolButtonStyle(tint: descriptionActive ? .accentColor : .secondary))
             .animation(CommitComposer.bodyAnimation(reduceMotion: reduceMotion), value: descriptionActive)
             .help(showBody ? "Hide description" : "Add a description")
             .accessibilityLabel(showBody ? "Hide description" : "Add a description")
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(.system(size: 11, weight: .medium, design: .rounded))
         .fixedSize()
     }
 
@@ -46,7 +46,7 @@ struct CommitComposerTools: View {
                         ProgressView().controlSize(.mini).scaleEffect(0.75).frame(width: 12, height: 12)
                         Text("Stop")
                     } else {
-                        Image(systemName: "sparkles").font(.system(size: 11, weight: .medium))
+                        Image(systemName: "sparkles").font(.system(size: 11, weight: .medium, design: .rounded))
                         Text("AI")
                     }
                 }.padding(.leading, 7).padding(.trailing, 3)
@@ -65,7 +65,7 @@ struct CommitComposerTools: View {
                 AISettingsButton()
             } label: {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .frame(width: 20)
             }
             .menuStyle(.button).menuIndicator(.hidden)

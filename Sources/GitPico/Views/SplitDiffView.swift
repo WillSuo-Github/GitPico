@@ -528,7 +528,7 @@ struct LineSelectionButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: selected ? "checkmark.square.fill" : "square")
-                .foregroundStyle(selected ? Color.accentColor : Color.secondary.opacity(0.55)).font(.system(size: 10)).frame(width: 25, height: 19)
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary.opacity(0.55)).font(.system(size: 10, design: .rounded)).frame(width: 25, height: 19)
         }.buttonStyle(.plain)
             .accessibilityLabel(accessibilityTitle(selected: selected, addition: line.kind == .addition, number: line.newNumber ?? line.oldNumber ?? 0))
             .help("Select line; Shift-click selects a range")

@@ -23,16 +23,16 @@ struct BranchCleanupSheet: View {
             HStack(spacing: 10) {
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.triangle.branch")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                     Text("Compared with \(base.replacingOccurrences(of: "refs/heads/", with: ""))")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
                 }
                 Spacer()
                 Picker("Inactive for", selection: $staleDays) {
                     Text("30 days").tag(30); Text("90 days").tag(90); Text("180 days").tag(180)
                 }
-                .font(.system(size: 12))
+                .font(.system(size: 12, design: .rounded))
                 .fixedSize()
             }
             .padding(.horizontal, 2)
@@ -44,7 +44,7 @@ struct BranchCleanupSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 180)
                 } else if candidates.isEmpty {
                     Text("No cleanup suggestions for this base.")
-                        .font(.system(size: 12))
+                        .font(.system(size: 12, design: .rounded))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 140)
                 } else {
@@ -54,10 +54,10 @@ struct BranchCleanupSheet: View {
                                 HStack(alignment: .top, spacing: 10) {
                                     Toggle(isOn: Binding(get: { selected.contains(candidate.id) }, set: { if $0 { selected.insert(candidate.id) } else { selected.remove(candidate.id) } })) {
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text(candidate.branch.name).font(.system(size: 12.5, weight: .medium))
-                                            Text(candidate.reasons.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(.secondary)
+                                            Text(candidate.branch.name).font(.system(size: 12.5, weight: .medium, design: .rounded))
+                                            Text(candidate.reasons.joined(separator: " · ")).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
                                             if let protection = candidate.protection {
-                                                Label(protection, systemImage: "lock").font(.system(size: 11)).foregroundStyle(Pico.warning)
+                                                Label(protection, systemImage: "lock").font(.system(size: 11, design: .rounded)).foregroundStyle(Pico.warning)
                                             }
                                         }
                                     }
@@ -65,7 +65,7 @@ struct BranchCleanupSheet: View {
                                     .disabled(!candidate.canArchive)
                                     Spacer(minLength: 8)
                                     Text(candidate.lastCommitDate.formatted(date: .abbreviated, time: .omitted))
-                                        .font(.system(size: 11))
+                                        .font(.system(size: 11, design: .rounded))
                                         .foregroundStyle(.tertiary)
                                 }
                                 .padding(.horizontal, 12)
@@ -86,12 +86,12 @@ struct BranchCleanupSheet: View {
             .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5))
 
             Text("Tracking status reflects the last fetch. Patch equivalence is a review hint, not proof of a hosted PR merge. Combined patches are compared with the last 200 first-parent commits in the base.")
-                .font(.system(size: 11))
+                .font(.system(size: 11, design: .rounded))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 2)
 
-            if let error { Text(error).font(.system(size: 11.5)).foregroundStyle(Pico.deletion).textSelection(.enabled) }
+            if let error { Text(error).font(.system(size: 11.5, design: .rounded)).foregroundStyle(Pico.deletion).textSelection(.enabled) }
 
             HStack(spacing: 8) {
                 Button("Select Eligible") { selected = Set(candidates.filter(\.canArchive).map(\.id)) }

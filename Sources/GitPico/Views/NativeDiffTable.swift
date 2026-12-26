@@ -2140,7 +2140,7 @@ private final class DiffSplitHeaderCellView: NSTableCellView {
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext,
               let palette else { return }
-        let font = NSFont.systemFont(ofSize: 10, weight: .semibold)
+        let font = NSFont.picoRounded(ofSize: 10, weight: .semibold)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: palette.secondaryText,
@@ -2194,14 +2194,14 @@ private final class DiffHunkHeaderCellView: NSTableCellView, HorizontallyPinnabl
 
         secondaryButton.bezelStyle = .push
         secondaryButton.controlSize = .mini
-        secondaryButton.font = .systemFont(ofSize: NSFont.systemFontSize(for: .mini))
+        secondaryButton.font = .picoRounded(ofSize: NSFont.systemFontSize(for: .mini))
         secondaryButton.hasDestructiveAction = true
         secondaryButton.target = self
         secondaryButton.action = #selector(triggerSecondary)
 
         primaryButton.bezelStyle = .push
         primaryButton.controlSize = .mini
-        primaryButton.font = .systemFont(ofSize: NSFont.systemFontSize(for: .mini))
+        primaryButton.font = .picoRounded(ofSize: NSFont.systemFontSize(for: .mini))
         primaryButton.target = self
         primaryButton.action = #selector(triggerPrimary)
 
@@ -2405,22 +2405,22 @@ private final class DiffStashSelectionBarCellView: NSTableCellView, Horizontally
         super.init(frame: frameRect)
         identifier = Self.reuseID
 
-        statusLabel.font = .systemFont(ofSize: 10)
+        statusLabel.font = .picoRounded(ofSize: 10)
         statusLabel.lineBreakMode = .byTruncatingTail
 
         clearButton.bezelStyle = .push
         clearButton.controlSize = .mini
-        clearButton.font = .systemFont(ofSize: NSFont.systemFontSize(for: .mini))
+        clearButton.font = .picoRounded(ofSize: NSFont.systemFontSize(for: .mini))
         clearButton.target = self
         clearButton.action = #selector(triggerClear)
 
         applyButton.bezelStyle = .push
         applyButton.controlSize = .mini
-        applyButton.font = .systemFont(ofSize: NSFont.systemFontSize(for: .mini))
+        applyButton.font = .picoRounded(ofSize: NSFont.systemFontSize(for: .mini))
         applyButton.target = self
         applyButton.action = #selector(triggerApply)
 
-        dragLabel.font = .systemFont(ofSize: 10)
+        dragLabel.font = .picoRounded(ofSize: 10)
         dragLabel.toolTip = String(localized: "Drag to Working Copy to apply selected lines")
 
         pinnedContainer.addSubview(statusLabel)
@@ -2546,7 +2546,7 @@ private final class DiffTruncationNoticeCellView: NSTableCellView, HorizontallyP
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         identifier = Self.reuseID
-        messageLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        messageLabel.font = .picoRounded(ofSize: NSFont.smallSystemFontSize)
         messageLabel.lineBreakMode = .byTruncatingTail
         pinnedContainer.addSubview(messageLabel)
         addSubview(pinnedContainer)
