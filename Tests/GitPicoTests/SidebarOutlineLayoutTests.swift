@@ -180,14 +180,14 @@ import Testing
         if let outline = view as? NSOutlineView { return outline }
         return view.subviews.lazy.compactMap { findOutline($0) }.first
     }
-    func settle(until condition: () -> Bool) async throws {
+    func settle(sourceLocation: SourceLocation = #_sourceLocation, until condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(4)
         while ContinuousClock.now < deadline {
             host.layoutSubtreeIfNeeded()
             if condition() { return }
             try await Task.sleep(for: .milliseconds(25))
         }
-        #expect(condition(), "Sidebar outline state did not settle")
+        #expect(condition(), "Sidebar outline state did not settle", sourceLocation: sourceLocation)
     }
     func isGroupRow(_ row: Int, in outline: NSOutlineView) -> Bool {
         guard let item = outline.item(atRow: row) else { return false }
@@ -262,6 +262,8 @@ import Testing
     // 3. Expanding `auth` removes the badge from both folders and shows the solid HEAD badge on leaf `oauth`.
     try await toggleDisclosure(at: authRow, in: outline)
     try await settle { outline.numberOfRows == initialRows + 4 }
+    try await Task.sleep(for: .milliseconds(320))
+    host.layoutSubtreeIfNeeded()
     let oauthRow = authRow + 1
     let img3 = try renderBitmap("3-leaf-expanded-light")
     let oauthSolidPixels = trailingBadgePixels(row: oauthRow, in: outline, bitmap: img3)
@@ -325,18 +327,20 @@ import Testing
         guard let item = outline.item(atRow: row) else { return false }
         return outline.delegate?.outlineView?(outline, isGroupItem: item) ?? false
     }
-    func settle(until condition: () -> Bool) async throws {
+    func settle(sourceLocation: SourceLocation = #_sourceLocation, until condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(4)
         while ContinuousClock.now < deadline {
             host.layoutSubtreeIfNeeded()
             if condition() { return }
             try await Task.sleep(for: .milliseconds(25))
         }
-        #expect(condition(), "Sidebar outline state did not settle")
+        #expect(condition(), "Sidebar outline state did not settle", sourceLocation: sourceLocation)
     }
 
     try await settle { findOutline(host).map { $0.numberOfRows >= 12 } == true }
     let outline = try #require(findOutline(host))
+    let scroll = try #require(outline.enclosingScrollView)
+    #expect(scroll.scrollerStyle == .overlay)
     let initialRows = outline.numberOfRows
     let groupRows = (0..<outline.numberOfRows).filter { isGroupRow($0, in: outline) }
     #expect(groupRows.count >= 5)
@@ -395,19 +399,22 @@ import Testing
         guard let item = outline.item(atRow: row) else { return false }
         return outline.delegate?.outlineView?(outline, isGroupItem: item) ?? false
     }
-    func settle(until condition: () -> Bool) async throws {
+    func settle(sourceLocation: SourceLocation = #_sourceLocation, until condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(4)
         while ContinuousClock.now < deadline {
             host.layoutSubtreeIfNeeded()
             if condition() { return }
             try await Task.sleep(for: .milliseconds(25))
         }
-        #expect(condition(), "Sidebar outline state did not settle")
+        #expect(condition(), "Sidebar outline state did not settle", sourceLocation: sourceLocation)
     }
     func clickRowLabel(at row: Int, xFraction: CGFloat = 0.65, in outline: NSOutlineView) throws {
-        let cell = try #require(outline.view(atColumn: 0, row: row, makeIfNecessary: true))
-        let pointInCell = NSPoint(x: cell.bounds.minX + cell.bounds.width * xFraction, y: cell.bounds.midY)
-        let pointInWindow = cell.convert(pointInCell, to: nil)
+        let rowRect = outline.rect(ofRow: row)
+        let disclosure = outline.frameOfOutlineCell(atRow: row)
+        let labelMinX = max(rowRect.minX, disclosure.maxX + 4)
+        let labelWidth = max(1, rowRect.maxX - labelMinX)
+        let pointInOutline = NSPoint(x: labelMinX + labelWidth * xFraction, y: rowRect.midY)
+        let pointInWindow = outline.convert(pointInOutline, to: nil)
         let timestamp = ProcessInfo.processInfo.systemUptime
         let down = try #require(NSEvent.mouseEvent(
             with: .leftMouseDown,
@@ -484,6 +491,9 @@ import Testing
     let featureItem = try #require(outline.item(atRow: featureRow))
     try clickRowLabel(at: featureRow, xFraction: 0.5, in: outline)
     try await settle { outline.isItemExpanded(featureItem) }
+    // Allow AppKit's 0.22s slide-down animation on newly inserted child rows to finish before clicking the child cell.
+    try await Task.sleep(for: .milliseconds(360))
+    host.layoutSubtreeIfNeeded()
     let nestedAuthRow = try #require((0..<outline.numberOfRows).first { row in
         guard let item = outline.item(atRow: row) else { return false }
         return !isGroupRow(row, in: outline) && outline.level(forRow: row) == 2 && outline.isExpandable(item)
@@ -503,6 +513,196 @@ import Testing
     #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
 }
 
+@Test @MainActor func sidebarRapidRemotesToggleWithSelectedNestedRemoteBranchNeverFloatsSelectionOrCrashes() async throws {
+    let fixture = try await WorkingAppFixture.make(); defer { fixture.clean() }
+    let root = await fixture.repository.root
+    _ = try await GitProcess.run(["branch", "feature/auth/oauth"], at: root)
+    _ = try await GitProcess.run(["branch", "feature/billing"], at: root)
+    let origin = fixture.root.appendingPathComponent("RapidToggleOrigin.git")
+    _ = try await GitProcess.run(["clone", "--bare", root.path, origin.path], at: fixture.root)
+    _ = try await GitProcess.run(["remote", "add", "origin", origin.path], at: root)
+    _ = try await GitProcess.run(["fetch", "origin"], at: root)
+    try await fixture.sync()
+
+    let defaultsName = "GitPico-rapid-remotes-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: defaultsName))
+    defer { defaults.removePersistentDomain(forName: defaultsName) }
+    defaults.set(false, forKey: "sidebar.branchesExpanded")
+    defaults.set(true, forKey: "sidebar.remotesExpanded")
+    defaults.set(false, forKey: "sidebar.tagsExpanded")
+    defaults.set(false, forKey: "sidebar.relatedExpanded")
+    defaults.set(false, forKey: "sidebar.toolsExpanded")
+
+    let host = NSHostingView(rootView: SidebarView(store: fixture.store).defaultAppStorage(defaults).frame(width: 278, height: 640))
+    let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 278, height: 640), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    defer { window.orderOut(nil); window.contentView = nil; window.close() }
+
+    func findOutline(_ view: NSView) -> NSOutlineView? {
+        if let outline = view as? NSOutlineView { return outline }
+        return view.subviews.lazy.compactMap { findOutline($0) }.first
+    }
+    func isGroupRow(_ row: Int, in outline: NSOutlineView) -> Bool {
+        guard let item = outline.item(atRow: row) else { return false }
+        return outline.delegate?.outlineView?(outline, isGroupItem: item) ?? false
+    }
+    func settle(until condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(4)
+        while ContinuousClock.now < deadline {
+            host.layoutSubtreeIfNeeded()
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(condition(), "Sidebar outline state did not settle")
+    }
+    func clickRow(_ row: Int, in outline: NSOutlineView) throws {
+        let rect = outline.rect(ofRow: row)
+        let pointInWindow = outline.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        let down = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: pointInWindow,
+            modifierFlags: [],
+            timestamp: timestamp,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 1,
+            clickCount: 1,
+            pressure: 1
+        ))
+        let up = try #require(NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: pointInWindow,
+            modifierFlags: [],
+            timestamp: timestamp + 0.01,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 2,
+            clickCount: 1,
+            pressure: 0
+        ))
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        window.sendEvent(down)
+        window.sendEvent(up)
+    }
+
+    // Wait for `origin` row AND its fetched children to appear under Remotes.
+    try await settle {
+        guard let outline = findOutline(host) else { return false }
+        return (0..<outline.numberOfRows).contains { row in
+            guard let item = outline.item(atRow: row) else { return false }
+            return !isGroupRow(row, in: outline) && outline.isExpandable(item) && outline.numberOfChildren(ofItem: item) > 0
+        }
+    }
+    let outline = try #require(findOutline(host))
+
+    // Expand origin -> feature -> auth by clicking full rows.
+    for targetLevel in [1, 2, 3] {
+        let row = try #require((0..<outline.numberOfRows).first { row in
+            guard let item = outline.item(atRow: row) else { return false }
+            return !isGroupRow(row, in: outline) && outline.level(forRow: row) == targetLevel && outline.isExpandable(item) && !outline.isItemExpanded(item)
+        })
+        let item = try #require(outline.item(atRow: row))
+        try clickRow(row, in: outline)
+        try await settle { outline.isItemExpanded(item) }
+    }
+
+    // Select the deeply nested remote branch `refs/remotes/origin/feature/auth/oauth`.
+    let targetRemoteRef = "refs/remotes/origin/feature/auth/oauth"
+    fixture.store.navigate(.reference(targetRemoteRef))
+    try await settle { outline.selectedRow >= 0 && outline.level(forRow: outline.selectedRow) == 4 }
+    let expandedRowCount = outline.numberOfRows
+    let selectedNestedRow = outline.selectedRow
+
+    // Locate the Remotes group row (3rd group row: Workspace, Branches, Remotes).
+    let groupRows = (0..<outline.numberOfRows).filter { isGroupRow($0, in: outline) }
+    let remotesHeaderRow = try #require(groupRows.dropFirst(2).first)
+
+    // Rapidly collapse and expand Remotes 20 times in a row.
+    for _ in 0..<20 {
+        try clickRow(remotesHeaderRow, in: outline)
+        #expect(outline.numberOfRows < expandedRowCount)
+        #expect(outline.selectedRowIndexes.isEmpty, "Selection must never float while parent section is collapsed")
+        #expect(fixture.store.destination == .reference(targetRemoteRef))
+
+        try clickRow(remotesHeaderRow, in: outline)
+        #expect(outline.numberOfRows == expandedRowCount)
+        #expect(outline.selectedRowIndexes == IndexSet(integer: selectedNestedRow))
+        #expect(fixture.store.destination == .reference(targetRemoteRef))
+    }
+
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}
+
+@Test @MainActor func sidebarSingleWorktreeSelectionAndCollapsedSectionRefUpdateStayConsistent() async throws {
+    let fixture = try await WorkingAppFixture.make(); defer { fixture.clean() }
+    let root = await fixture.repository.root
+    try await fixture.sync()
+
+    let defaultsName = "GitPico-audit-consistency-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: defaultsName))
+    defer { defaults.removePersistentDomain(forName: defaultsName) }
+    defaults.set(true, forKey: "sidebar.branchesExpanded")
+    defaults.set(false, forKey: "sidebar.remotesExpanded")
+    defaults.set(false, forKey: "sidebar.tagsExpanded")
+    defaults.set(true, forKey: "sidebar.relatedExpanded")
+    defaults.set(false, forKey: "sidebar.toolsExpanded")
+
+    let host = NSHostingView(rootView: SidebarView(store: fixture.store).defaultAppStorage(defaults).frame(width: 278, height: 640))
+    let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 278, height: 640), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+
+    func findOutline(_ view: NSView) -> NSOutlineView? {
+        if let outline = view as? NSOutlineView { return outline }
+        return view.subviews.lazy.compactMap { findOutline($0) }.first
+    }
+    func settle(sourceLocation: SourceLocation = #_sourceLocation, until condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(4)
+        while ContinuousClock.now < deadline {
+            host.layoutSubtreeIfNeeded()
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(condition(), "Sidebar state did not settle", sourceLocation: sourceLocation)
+    }
+
+    try await settle { findOutline(host).map { $0.numberOfRows >= 8 } == true }
+    let outline = try #require(findOutline(host))
+
+    // 1. Selecting `Worktrees` in a single-worktree repository must keep `Worktrees` selected (not clear selection).
+    let worktreesRow = try #require((0..<outline.numberOfRows).first { row in
+        (outline.item(atRow: row) as? SidebarOutlineNode)?.destination == .worktrees
+    })
+    outline.selectRowIndexes(IndexSet(integer: worktreesRow), byExtendingSelection: false)
+    try await settle { fixture.store.destination == .worktrees }
+    try await Task.sleep(for: .milliseconds(150))
+    host.layoutSubtreeIfNeeded()
+    #expect(outline.selectedRowIndexes == IndexSet(integer: worktreesRow))
+
+    // 2. Adding a branch while `Branches` is collapsed must refresh cached children and display it upon expand.
+    let rowsBeforeCollapse = outline.numberOfRows
+    defaults.set(false, forKey: "sidebar.branchesExpanded")
+    try await settle { outline.numberOfRows < rowsBeforeCollapse }
+    try await Task.sleep(for: .milliseconds(300))
+
+    _ = try await GitProcess.run(["branch", "created-while-collapsed"], at: root)
+    try await fixture.sync()
+    try await Task.sleep(for: .milliseconds(150))
+    host.layoutSubtreeIfNeeded()
+
+    defaults.set(true, forKey: "sidebar.branchesExpanded")
+    try await settle { outline.numberOfRows == rowsBeforeCollapse + 1 }
+    let createdRow = (0..<outline.numberOfRows).first { row in
+        (outline.item(atRow: row) as? SidebarOutlineNode)?.destination == .reference("refs/heads/created-while-collapsed")
+    }
+    #expect(createdRow != nil)
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}
+
 @MainActor private enum OutlineAnimSpy {
     struct Event {
         enum Kind { case insert, remove }
@@ -519,12 +719,12 @@ import Testing
         if !installed {
             installed = true
             let pairs: [(Selector, Selector)] = [
-                (#selector(NSOutlineView.insertItems(at:inParent:withAnimation:)), #selector(NSOutlineView.spy_insertItems(at:inParent:withAnimation:))),
-                (#selector(NSOutlineView.removeItems(at:inParent:withAnimation:)), #selector(NSOutlineView.spy_removeItems(at:inParent:withAnimation:))),
+                (#selector(NSTableView.insertRows(at:withAnimation:)), #selector(NSTableView.spy_insertRows(at:withAnimation:))),
+                (#selector(NSTableView.removeRows(at:withAnimation:)), #selector(NSTableView.spy_removeRows(at:withAnimation:))),
             ]
             for (original, replacement) in pairs {
-                if let m1 = class_getInstanceMethod(NSOutlineView.self, original),
-                   let m2 = class_getInstanceMethod(NSOutlineView.self, replacement) {
+                if let m1 = class_getInstanceMethod(NSTableView.self, original),
+                   let m2 = class_getInstanceMethod(NSTableView.self, replacement) {
                     method_exchangeImplementations(m1, m2)
                 }
             }
@@ -550,18 +750,18 @@ import Testing
     }
 }
 
-private extension NSOutlineView {
-    @objc func spy_insertItems(at indexes: IndexSet, inParent parent: Any?, withAnimation options: NSTableView.AnimationOptions) {
-        if !indexes.isEmpty {
-            OutlineAnimSpy.record(.insert, outline: self, count: indexes.count, animation: options, duration: NSAnimationContext.current.duration)
+private extension NSTableView {
+    @objc func spy_insertRows(at indexes: IndexSet, withAnimation options: NSTableView.AnimationOptions) {
+        if let outline = self as? NSOutlineView, !indexes.isEmpty {
+            OutlineAnimSpy.record(.insert, outline: outline, count: indexes.count, animation: options, duration: NSAnimationContext.current.duration)
         }
-        spy_insertItems(at: indexes, inParent: parent, withAnimation: options)
+        spy_insertRows(at: indexes, withAnimation: options)
     }
 
-    @objc func spy_removeItems(at indexes: IndexSet, inParent parent: Any?, withAnimation options: NSTableView.AnimationOptions) {
-        if !indexes.isEmpty {
-            OutlineAnimSpy.record(.remove, outline: self, count: indexes.count, animation: options, duration: NSAnimationContext.current.duration)
+    @objc func spy_removeRows(at indexes: IndexSet, withAnimation options: NSTableView.AnimationOptions) {
+        if let outline = self as? NSOutlineView, !indexes.isEmpty {
+            OutlineAnimSpy.record(.remove, outline: outline, count: indexes.count, animation: options, duration: NSAnimationContext.current.duration)
         }
-        spy_removeItems(at: indexes, inParent: parent, withAnimation: options)
+        spy_removeRows(at: indexes, withAnimation: options)
     }
 }
