@@ -63,7 +63,7 @@ struct StashSaveSheet: View {
                 }
                 .frame(height: 150)
                 .background(Color(nsColor: .textBackgroundColor).opacity(colorScheme == .dark ? 0.55 : 0.85), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.10), lineWidth: 0.5))
+                .strokeBorderOverlay(RoundedRectangle(cornerRadius: 10, style: .continuous), Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.10), lineWidth: 0.5)
             }
 
             if store.changes.contains(where: \.isConflicted) {

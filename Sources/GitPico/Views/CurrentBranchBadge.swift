@@ -55,12 +55,11 @@ struct CurrentBranchBadge: View {
                 .foregroundStyle(foreground)
                 .padding(.horizontal, 6).padding(.vertical, 2.5)
                 .background(fill, in: Capsule())
-                .overlay {
-                    Capsule().strokeBorder(
-                        border,
-                        style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 2.5])
-                    )
-                }
+                .strokeBorderOverlay(
+                    Capsule(),
+                    border,
+                    style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 2.5])
+                )
                 .help(helpText)
                 .accessibilityLabel(helpText)
         } else {
@@ -74,7 +73,7 @@ struct CurrentBranchBadge: View {
                 .foregroundStyle(ink)
                 .padding(.horizontal, 6).padding(.vertical, 3)
                 .background(Color.accentColor, in: Capsule())
-                .overlay { Capsule().strokeBorder(highlighted ? ink : .clear, lineWidth: 1.5) }
+                .strokeBorderOverlay(Capsule(), highlighted ? ink : .clear, lineWidth: 1.5)
                 .help(helpText)
                 .accessibilityLabel(helpText)
         }

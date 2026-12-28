@@ -201,7 +201,6 @@ struct CommitFileDisclosure: View {
     @State private var diff: String?
     @State private var prepared: PreparedPatch?
     @State private var error: String?
-    @State private var contentWidth: CGFloat = 0
     @State private var preferences = AppPreferences.shared
     var body: some View {
         VStack(spacing: 0) {
@@ -237,7 +236,7 @@ struct CommitFileDisclosure: View {
                     guard !Task.isCancelled else { return }; prepared = value; diff = source
                 } catch { self.error = error.localizedDescription }
             }
-        }.frame(maxWidth: .infinity).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }.id(commit.hash + file.path)
+        }.frame(maxWidth: .infinity).id(commit.hash + file.path)
     }
     var statusName: String { localizedFileStatus(file.status.first.map(String.init) ?? "M") }
     var statusColor: Color { switch file.status.first { case "A": .green; case "D": .red; case "R": .purple; default: .blue } }

@@ -530,7 +530,7 @@ struct CommitComposer: View {
             }
             .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(subjectFocused ? Color.accentColor.opacity(0.7) : Color(nsColor: .separatorColor), lineWidth: subjectFocused ? 1.5 : 0.5))
+            .strokeBorderOverlay(RoundedRectangle(cornerRadius: 8, style: .continuous), subjectFocused ? Color.accentColor.opacity(0.7) : Color(nsColor: .separatorColor), lineWidth: subjectFocused ? 1.5 : 0.5)
             HStack(spacing: 6) {
                 CommitIdentityMenu(store: store, library: workflows).frame(minWidth: 0, maxWidth: 140, alignment: .leading)
                 Spacer(minLength: 2)
@@ -581,10 +581,11 @@ struct CommitComposer: View {
                 .fill(Color(nsColor: .underPageBackgroundColor))
                 .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.24 : 0.05), radius: 4, y: 1)
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: Self.cardCornerRadius, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor).opacity(colorScheme == .dark ? 0.9 : 0.8), lineWidth: 0.5)
-        }
+        .strokeBorderOverlay(
+            RoundedRectangle(cornerRadius: Self.cardCornerRadius, style: .continuous),
+            Color(nsColor: .separatorColor).opacity(colorScheme == .dark ? 0.9 : 0.8),
+            lineWidth: 0.5
+        )
         .padding(.horizontal, Self.outerHorizontalPadding)
         .padding(.top, Self.outerTopPadding)
         .padding(.bottom, Self.outerBottomPadding)

@@ -37,6 +37,7 @@ final class RepositoryNativeWindow: NSWindow {
     override var canBecomeKey: Bool { permitsPresentation && super.canBecomeKey }
     override var canBecomeMain: Bool { permitsPresentation && super.canBecomeMain }
     override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
+        if place != .out, permitsPresentation { repositoryWindows?.prepareForPresentationIfNeeded(self) }
         if permitsPresentation || place == .out { super.order(place, relativeTo: otherWin) }
     }
     override func orderFront(_ sender: Any?) { if permitsPresentation { super.orderFront(sender) } }

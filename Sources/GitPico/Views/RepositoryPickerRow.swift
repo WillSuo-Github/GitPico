@@ -31,7 +31,7 @@ struct RepositoryPickerRow: View {
                             .foregroundStyle(isSelected ? selectedText : Color.accentColor)
                             .padding(.horizontal, 7).padding(.vertical, 3)
                             .background(isSelected ? selectedText.opacity(0.18) : Color.accentColor.opacity(0.12), in: Capsule())
-                            .overlay(Capsule().strokeBorder(isSelected ? selectedText.opacity(0.35) : .clear, lineWidth: 0.5))
+                            .strokeBorderOverlay(Capsule(), isSelected ? selectedText.opacity(0.35) : .clear, lineWidth: 0.5)
                     }
                 }
                 Text(Pico.abbreviated(entry.path)).font(.system(size: 11, design: .rounded))

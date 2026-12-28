@@ -1,10 +1,15 @@
 import AppKit
+import Observation
 import SwiftUI
 
 @MainActor final class NativeRepositoryWindows: RepositoryWindowRouting {
     let workspace: RepositoryWorkspace
     let permitsPresentation: Bool
     private(set) var controllers: [UUID: RepositoryWindowController] = [:]
+    private var mountingWindows: Set<ObjectIdentifier> = []
+    private var pendingPresentationFronts: [ObjectIdentifier: UUID] = [:]
+    private var pendingPresentationQueue: [ObjectIdentifier] = []
+    private var presentationGeneration = 0
     private var observers: [ObjectIdentifier: NSKeyValueObservation] = [:]
     private var membershipObservers: [ObjectIdentifier: NSKeyValueObservation] = [:]
     private var nativeClosing: Set<UUID> = []
@@ -30,6 +35,10 @@ import SwiftUI
     }
     func stop() {
         stopping = true
+        presentationGeneration += 1
+        pendingPresentationFronts.removeAll()
+        pendingPresentationQueue.removeAll()
+        mountingWindows.removeAll()
         workspace.windowRouting = nil
         observers.removeAll()
         membershipObservers.removeAll()
@@ -38,9 +47,10 @@ import SwiftUI
         controllers.removeAll()
         for window in windows { closeManagedWindow(window) }
     }
-    private func closeManagedWindow(_ window: NSWindow) {
-        window.delegate = nil
-        window.close()
+    private func detachWindowContent(_ window: NSWindow) {
+        if let repoWindow = window as? RepositoryNativeWindow {
+            clearPendingPresentation(forClosed: repoWindow)
+        }
         // A closed AppKit window can outlive its controller. Its hosting view and shared
         // toolbar must be detached before another window restores the toolbar configuration.
         window.contentViewController = nil
@@ -50,6 +60,31 @@ import SwiftUI
         }
         if let toolbar = window.toolbar { configuredToolbars.remove(ObjectIdentifier(toolbar)) }
         window.toolbar = nil
+    }
+    private func closeManagedWindow(_ window: NSWindow) {
+        window.delegate = nil
+        window.close()
+        detachWindowContent(window)
+    }
+    private func groupIdentifier(for window: RepositoryNativeWindow) -> ObjectIdentifier {
+        window.tabGroup.map(ObjectIdentifier.init) ?? ObjectIdentifier(window)
+    }
+    private func clearPendingPresentation(for window: RepositoryNativeWindow) {
+        let groupID = groupIdentifier(for: window)
+        pendingPresentationFronts.removeValue(forKey: groupID)
+        pendingPresentationQueue.removeAll { $0 == groupID }
+    }
+    private func clearPendingPresentation(forClosed window: RepositoryNativeWindow) {
+        let closedID = window.tabID
+        guard let entry = pendingPresentationFronts.first(where: { $0.value == closedID }) else { return }
+        let groupID = entry.key
+        if let replacement = controllers.values.compactMap({ $0.window as? RepositoryNativeWindow })
+            .first(where: { $0 !== window && groupIdentifier(for: $0) == groupID }) {
+            pendingPresentationFronts[groupID] = replacement.tabID
+        } else {
+            pendingPresentationFronts.removeValue(forKey: groupID)
+            pendingPresentationQueue.removeAll { $0 == groupID }
+        }
     }
     func window(for id: UUID) -> RepositoryNativeWindow? { controllers[id]?.window as? RepositoryNativeWindow }
     func prepareNewTab(from id: UUID) {
@@ -62,29 +97,89 @@ import SwiftUI
     func newTab(from id: UUID) {
         workspace.newTab(from: id)
     }
-    func holdPresentation() { presentationHeld = true }
+    func holdPresentation() {
+        presentationHeld = true
+        presentationGeneration += 1
+        pendingPresentationFronts.removeAll()
+        pendingPresentationQueue.removeAll()
+    }
     func releasePresentation() {
         guard presentationHeld else { return }
         presentationHeld = false
+        presentationGeneration += 1
+        let generation = presentationGeneration
+        pendingPresentationFronts.removeAll()
+        pendingPresentationQueue.removeAll()
         synchronizing = true
         // Show one window per native group (the last recorded selection wins), with the active group last.
-        func group(_ window: RepositoryNativeWindow) -> ObjectIdentifier { window.tabGroup.map(ObjectIdentifier.init) ?? ObjectIdentifier(window) }
         var fronts: [ObjectIdentifier: RepositoryNativeWindow] = [:]
+        var groupOrder: [ObjectIdentifier] = []
+        func recordFront(_ window: RepositoryNativeWindow) {
+            let id = groupIdentifier(for: window)
+            if fronts[id] == nil { groupOrder.append(id) }
+            fronts[id] = window
+        }
         for id in heldSelections where !nativeClosing.contains(id) {
-            if let window = window(for: id) { fronts[group(window)] = window }
+            if let window = window(for: id) { recordFront(window) }
         }
         heldSelections.removeAll()
-        for window in controllers.values.compactMap({ $0.window as? RepositoryNativeWindow }) where fronts[group(window)] == nil {
-            fronts[group(window)] = window.tabGroup?.selectedWindow as? RepositoryNativeWindow ?? window
+        for window in controllers.values.compactMap({ $0.window as? RepositoryNativeWindow }) where fronts[groupIdentifier(for: window)] == nil {
+            recordFront(window.tabGroup?.selectedWindow as? RepositoryNativeWindow ?? window)
         }
-        let active = window(for: workspace.selectedID).map(group)
-        let ordered = fronts.filter { $0.key != active }.map(\.value) + fronts.filter { $0.key == active }.map(\.value)
-        for window in ordered {
+        let active = window(for: workspace.selectedID).map(groupIdentifier(for:))
+        let activeFronts = groupOrder.filter { $0 == active }.compactMap { fronts[$0] }
+        let secondaryGroupIDs = groupOrder.filter { $0 != active }
+        let secondaryFronts = secondaryGroupIDs.compactMap { fronts[$0] }
+        for window in activeFronts {
+            mountContentIfNeeded(for: window)
             if window.tabGroup?.selectedWindow !== window { window.tabGroup?.selectedWindow = window }
             if permitsPresentation { window.orderFront(nil) }
         }
+        if permitsPresentation {
+            for groupID in secondaryGroupIDs {
+                if let window = fronts[groupID] {
+                    pendingPresentationFronts[groupID] = window.tabID
+                    pendingPresentationQueue.append(groupID)
+                }
+            }
+        } else {
+            for window in secondaryFronts {
+                if window.tabGroup?.selectedWindow !== window { window.tabGroup?.selectedWindow = window }
+            }
+        }
         synchronizing = false
         workspaceChanged()
+        if permitsPresentation, !pendingPresentationQueue.isEmpty {
+            presentNextSecondaryWindow(relativeTo: activeFronts.last?.tabID, generation: generation)
+        }
+    }
+    private func presentNextSecondaryWindow(relativeTo anchorID: UUID?, generation: Int) {
+        guard !pendingPresentationQueue.isEmpty else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.stopping, !self.workspace.isShuttingDown,
+                  !self.presentationHeld, self.presentationGeneration == generation else { return }
+            while !self.pendingPresentationQueue.isEmpty {
+                let groupID = self.pendingPresentationQueue.removeFirst()
+                guard let nextID = self.pendingPresentationFronts.removeValue(forKey: groupID),
+                      let window = self.window(for: nextID),
+                      !self.nativeClosing.contains(nextID),
+                      !window.isVisible else { continue }
+                self.synchronizing = true
+                self.mountContentIfNeeded(for: window)
+                if window.tabGroup?.selectedWindow !== window { window.tabGroup?.selectedWindow = window }
+                let anchor = self.window(for: self.workspace.selectedID) ?? anchorID.flatMap { self.window(for: $0) }
+                if let anchor, anchor !== window, anchor.isVisible {
+                    window.order(.below, relativeTo: anchor.windowNumber)
+                } else {
+                    window.orderFront(nil)
+                }
+                self.synchronizing = false
+                break
+            }
+            if !self.pendingPresentationQueue.isEmpty {
+                self.presentNextSecondaryWindow(relativeTo: anchorID, generation: generation)
+            }
+        }
     }
     /// Selecting a tab of a hidden native group orders it on screen, so a held launch only records the choice.
     private func selectInGroup(_ window: RepositoryNativeWindow) {
@@ -154,27 +249,25 @@ import SwiftUI
             if let anchor, anchor !== window { anchor.addTabbedWindow(window, ordered: .above) }
             else { anchor = window }
         }
-        observeGroups()
         if let window = window(for: workspace.selectedID), !nativeClosing.contains(window.tabID) {
             lastSelectedID = window.tabID
+            if !presentationHeld {
+                clearPendingPresentation(for: window)
+                mountContentIfNeeded(for: window)
+            }
             if window.tabGroup?.selectedWindow !== window { selectInGroup(window) }
             if permitsPresentation, !presentationHeld, !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
         }
+        observeGroups()
+    }
+    func prepareForPresentationIfNeeded(_ window: RepositoryNativeWindow) {
+        guard !presentationHeld, !synchronizing else { return }
+        clearPendingPresentation(for: window)
+        mountContentIfNeeded(for: window)
     }
     private func makeWindow(_ tab: RepositoryTab) -> RepositoryNativeWindow {
         let window = RepositoryNativeWindow(tabID: tab.id, permitsPresentation: permitsPresentation)
         window.repositoryWindows = self
-        let sidebarTitlebar = SidebarTitlebarAccessory(store: tab.store)
-        let content = RepositoryWorkspaceView(workspace: workspace, tab: tab, presentsAlerts: permitsPresentation,
-                                              sidebarTitlebar: sidebarTitlebar) { [weak self] in
-            self?.updateDescriptor(tab.id)
-        }
-        window.contentViewController = NSHostingController(
-            rootView: content
-                .fontDesign(.rounded)
-                .environment(\.layoutDirection, AppLocalization.layoutDirection)
-        )
-        window.addTitlebarAccessoryViewController(sidebarTitlebar)
         window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 1420, height: 900)), display: false)
         if permitsPresentation {
             if let source = lastSelectedID.flatMap({ self.window(for: $0) }) { window.setFrame(source.frame, display: false) }
@@ -188,8 +281,61 @@ import SwiftUI
         window.delegate = controller
         controllers[tab.id] = controller
         updateDescriptor(tab.id)
-        DispatchQueue.main.async { [weak self] in self?.updateDescriptor(tab.id) }
+        observeDescriptor(for: window)
         return window
+    }
+    /// Mounts the SwiftUI workspace graph lazily so restoring or reopening a multi-tab
+    /// group does not instantiate every hidden tab's ViewGraph synchronously on the main thread.
+    private func mountContentIfNeeded(for window: RepositoryNativeWindow) {
+        guard !stopping, !workspace.isShuttingDown else { return }
+        let id = window.tabID
+        let windowKey = ObjectIdentifier(window)
+        guard controllers[id]?.window === window,
+              window.contentViewController == nil,
+              mountingWindows.insert(windowKey).inserted,
+              let tab = workspace.tabs.first(where: { $0.id == id }) else { return }
+        defer { mountingWindows.remove(windowKey) }
+        let savedFrame = (window.tabGroup?.selectedWindow as? RepositoryNativeWindow)?.frame ?? window.frame
+        let sidebarTitlebar = SidebarTitlebarAccessory(store: tab.store)
+        let content = RepositoryWorkspaceView(workspace: workspace, tab: tab, presentsAlerts: permitsPresentation,
+                                              sidebarTitlebar: sidebarTitlebar) { [weak self] in
+            self?.updateDescriptor(id)
+        }
+        let hosting = NSHostingController(
+            rootView: content
+                .fontDesign(.rounded)
+                .environment(\.layoutDirection, AppLocalization.layoutDirection)
+        )
+        window.contentViewController = hosting
+        window.addTitlebarAccessoryViewController(sidebarTitlebar)
+        if window.frame != savedFrame { window.setFrame(savedFrame, display: false) }
+        updateDescriptor(id)
+        DispatchQueue.main.async { [weak self] in self?.updateDescriptor(id) }
+    }
+    private func observeDescriptor(for window: RepositoryNativeWindow) {
+        let id = window.tabID
+        guard !stopping, !workspace.isShuttingDown,
+              self.window(for: id) === window,
+              window.contentViewController == nil,
+              let tab = workspace.tabs.first(where: { $0.id == id }) else { return }
+        withObservationTracking {
+            _ = tab.title
+            _ = tab.isBusy
+            _ = tab.showsActivitySpinner
+            _ = tab.showsRepositoryPicker
+            _ = tab.acceptsRepositoryDrops
+            _ = tab.store.snapshot == nil
+            _ = tab.store.isLinkedWorktree
+        } onChange: { [weak self, weak window] in
+            Task { @MainActor [weak self, weak window] in
+                guard let self, let window,
+                      !self.stopping, !self.workspace.isShuttingDown,
+                      self.window(for: id) === window,
+                      window.contentViewController == nil else { return }
+                self.updateDescriptor(id)
+                self.observeDescriptor(for: window)
+            }
+        }
     }
     func updateDescriptor(_ id: UUID) {
         guard let tab = workspace.tabs.first(where: { $0.id == id }), let window = window(for: id) else { return }
@@ -218,9 +364,11 @@ import SwiftUI
         }
         let sidebarTitlebar = window.titlebarAccessoryViewControllers.compactMap { $0 as? SidebarTitlebarAccessory }.first
         sidebarTitlebar?.updateAvailability()
-        DispatchQueue.main.async { [weak self] in
-            if let self, let toolbar = self.window(for: id)?.toolbar { self.configureToolbar(toolbar) }
-            sidebarTitlebar?.updateWidth()
+        if window.contentViewController != nil {
+            DispatchQueue.main.async { [weak self] in
+                if let self, let toolbar = self.window(for: id)?.toolbar { self.configureToolbar(toolbar) }
+                sidebarTitlebar?.updateWidth()
+            }
         }
         // Let the workspace paint one surface through the titlebar and its pinned headers.
         window.titlebarAppearsTransparent = true
@@ -254,6 +402,7 @@ import SwiftUI
     private func observeGroups() {
         let groups = controllers.keys.compactMap { window(for: $0)?.tabGroup }
         let ids = Set(groups.map(ObjectIdentifier.init))
+        let existingGroupIDs = Set(observers.keys)
         observers = observers.filter { ids.contains($0.key) }
         membershipObservers = membershipObservers.filter { ids.contains($0.key) }
         for group in groups where observers[ObjectIdentifier(group)] == nil {
@@ -267,7 +416,16 @@ import SwiftUI
                 MainActor.assumeIsolated { self?.membershipChanged() }
             }
         }
-        for group in groups { updateTabBarVisibility(group) }
+        for group in groups {
+            updateTabBarVisibility(group)
+            let groupID = ObjectIdentifier(group)
+            guard !presentationHeld,
+                  pendingPresentationFronts[groupID] == nil,
+                  let selected = group.selectedWindow as? RepositoryNativeWindow else { continue }
+            if selected.isVisible || (!synchronizing && !existingGroupIDs.contains(groupID)) {
+                mountContentIfNeeded(for: selected)
+            }
+        }
     }
     private func membershipChanged() {
         guard !stopping, !workspace.isShuttingDown, !membershipUpdateScheduled else { return }
@@ -296,6 +454,8 @@ import SwiftUI
     func didSelect(_ window: RepositoryNativeWindow) {
         guard !stopping, !workspace.isShuttingDown, !synchronizing, controllers[window.tabID] != nil else { return }
         lastSelectedID = window.tabID
+        clearPendingPresentation(for: window)
+        mountContentIfNeeded(for: window)
         observeGroups()
         if workspace.selectedID != window.tabID { workspace.select(window.tabID) }
     }
@@ -317,7 +477,9 @@ import SwiftUI
     }
     private func windowGroup(for window: RepositoryNativeWindow) -> WorkspaceWindowGroup {
         let members = window.tabGroup?.windows.compactMap { ($0 as? RepositoryNativeWindow)?.tabID } ?? [window.tabID]
-        let selected = (window.tabGroup?.selectedWindow as? RepositoryNativeWindow)?.tabID ?? window.tabID
+        let groupID = window.tabGroup.map(ObjectIdentifier.init) ?? ObjectIdentifier(window)
+        let pending = pendingPresentationFronts[groupID].flatMap { members.contains($0) ? $0 : nil }
+        let selected = pending ?? (window.tabGroup?.selectedWindow as? RepositoryNativeWindow)?.tabID ?? window.tabID
         let frame = window.frame
         return WorkspaceWindowGroup(tabs: members, selected: selected, x: frame.origin.x, y: frame.origin.y, width: frame.width, height: frame.height)
     }
@@ -336,6 +498,10 @@ import SwiftUI
         for window in windows { closeManagedWindow(window) }
         synchronizing = false
         if let remaining = (NSApp.keyWindow as? RepositoryNativeWindow)?.tabID, controllers[remaining] != nil {
+            workspace.select(remaining)
+        } else if let remaining = pendingPresentationQueue.compactMap({ pendingPresentationFronts[$0] }).first(where: { controllers[$0] != nil }) {
+            workspace.select(remaining)
+        } else if let remaining = controllers.values.compactMap({ ($0.window?.tabGroup?.selectedWindow as? RepositoryNativeWindow)?.tabID }).first(where: { controllers[$0] != nil }) {
             workspace.select(remaining)
         } else if let remaining = workspace.tabs.first(where: { controllers[$0.id] != nil })?.id {
             workspace.select(remaining)
@@ -366,7 +532,12 @@ import SwiftUI
                 let frame = visibleFrame(NSRect(x: group.x, y: group.y, width: group.width, height: group.height))
                 for window in windows { window.setFrame(frame, display: false) }
             }
-            if let selected = window(for: group.selected) { selectInGroup(selected) }
+            if let selected = window(for: group.selected) {
+                if !presentationHeld, selected.tabID == workspace.selectedID || permitsPresentation {
+                    mountContentIfNeeded(for: selected)
+                }
+                selectInGroup(selected)
+            }
         }
     }
     func shouldClose(_ window: RepositoryNativeWindow) -> Bool {
@@ -386,6 +557,7 @@ import SwiftUI
     }
     func didClose(_ window: RepositoryNativeWindow) {
         controllers.removeValue(forKey: window.tabID)
+        detachWindowContent(window)
         guard !stopping, !workspace.isShuttingDown else { return }
         if workspace.tabs.count == 1, workspace.selectedID == window.tabID {
             if closedGroups.isEmpty {

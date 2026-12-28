@@ -264,7 +264,7 @@ private struct DiscardAffectedFiles: View {
             }
             .background(Color.primary.opacity(colorScheme == .dark ? 0.055 : 0.032), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5) }
+            .strokeBorderOverlay(RoundedRectangle(cornerRadius: 10, style: .continuous), Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5)
         }
     }
 

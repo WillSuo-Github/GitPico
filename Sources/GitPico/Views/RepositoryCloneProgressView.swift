@@ -109,7 +109,7 @@ struct RepositoryCloneProgressView: View {
                     .foregroundStyle(.white)
                     .frame(width: 18, height: 18)
                     .background(statusTint, in: Circle())
-                    .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 2))
+                    .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 2).allowsHitTesting(false))
                     .offset(x: 4, y: 4)
             }
             .accessibilityHidden(true)
@@ -183,7 +183,7 @@ struct RepositoryCloneProgressView: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.75), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
+        .strokeBorderOverlay(Capsule(), Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
         .fixedSize()
     }
 
@@ -205,7 +205,7 @@ struct RepositoryCloneProgressView: View {
         }
         .padding(20)
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.75), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
+        .strokeBorderOverlay(RoundedRectangle(cornerRadius: 14, style: .continuous), Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.16 : 0.03), radius: 8, y: 2)
     }
 
@@ -304,7 +304,7 @@ struct RepositoryCloneProgressView: View {
             Circle()
                 .fill(Color(nsColor: .windowBackgroundColor))
                 .frame(width: 18, height: 18)
-                .overlay(Circle().strokeBorder(Color.secondary.opacity(colorScheme == .dark ? 0.45 : 0.35), lineWidth: 1.25))
+                .strokeBorderOverlay(Circle(), Color.secondary.opacity(colorScheme == .dark ? 0.45 : 0.35), lineWidth: 1.25)
                 .frame(width: 20, height: 20)
         }
     }
@@ -372,7 +372,7 @@ struct RepositoryCloneProgressView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(tint.opacity(colorScheme == .dark ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(tint.opacity(0.25), lineWidth: 0.5))
+        .strokeBorderOverlay(RoundedRectangle(cornerRadius: 10, style: .continuous), tint.opacity(0.25), lineWidth: 0.5)
     }
 
     private var outputCard: some View {
@@ -464,7 +464,7 @@ struct RepositoryCloneProgressView: View {
         }
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
+        .strokeBorderOverlay(RoundedRectangle(cornerRadius: 12, style: .continuous), Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
     }
 
     private var footer: some View {

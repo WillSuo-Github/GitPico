@@ -57,6 +57,24 @@ import Testing
     await restored.restoreSavedSession()
     for id in order {
         let window = try #require(windows.window(for: id))
+        #expect(window.contentViewController == nil)
+        #expect(window.toolbar == nil)
+        #expect(!window.tab.title.isEmpty)
+    }
+    windows.releasePresentation()
+    #expect(restored.selectedID == selected)
+    #expect(windows.sessionWindows().contains { $0.tabs == order && $0.selected == selected })
+    let previousWindow = try #require(windows.window(for: selected))
+    #expect(previousWindow.contentViewController != nil)
+    for id in order where id != selected {
+        let window = try #require(windows.window(for: id))
+        #expect(window.contentViewController == nil)
+        #expect(window.toolbar == nil)
+    }
+    for id in order {
+        restored.select(id)
+        let window = try #require(windows.window(for: id))
+        #expect(window.contentViewController != nil)
         window.setFrame(frame, display: false)
         window.contentView?.superview?.layoutSubtreeIfNeeded()
         let toolbar = try #require(window.toolbar)
@@ -68,10 +86,7 @@ import Testing
         #expect(sidebarAccessoryViews("repository.menu", in: window).count == 1)
         #expect(sidebarAccessoryViews("repository.toggleSidebar", in: window).count == 1)
     }
-    windows.releasePresentation()
-    #expect(restored.selectedID == selected)
-    #expect(windows.sessionWindows().contains { $0.tabs == order && $0.selected == selected })
-    let previousWindow = try #require(windows.window(for: selected))
+    restored.select(selected)
     if configuration == "revised" { previousWindow.appearance = NSAppearance(named: .aqua) }
     try await checkSidebarToolbarPosition(in: previousWindow, captureName: "\(configuration)-restored")
     windows.closeWindowGroup(previousWindow)
@@ -80,6 +95,10 @@ import Testing
     #expect(restored.selectedID == selected)
     #expect(windows.sessionWindows().contains { $0.tabs == order && $0.selected == selected })
     let reopenedWindow = try #require(windows.window(for: selected))
+    #expect(reopenedWindow.contentViewController != nil)
+    for id in order where id != selected {
+        #expect(windows.window(for: id)?.contentViewController == nil)
+    }
     try await checkSidebarToolbarPosition(in: reopenedWindow, captureName: "\(configuration)-reopened")
     try await checkSidebarToggle(in: reopenedWindow)
     let folder = try #require(sidebarAccessoryViews("repository.menu", in: reopenedWindow).first as? NSButton)
@@ -681,6 +700,8 @@ func nativeHistoryScrollsBehindTheStatusBar(paginated: Bool) async throws {
     #expect(f.windows.controllers.isEmpty)
     f.windows.reopen()
     #expect(f.windows.controllers.count == 1 && w.activeTab === original && !original.showsRepositoryPicker)
+    #expect(f.windows.window(for: original.id)?.contentViewController != nil)
+    #expect(f.windows.window(for: original.id)?.toolbar?.identifier == RepositoryToolbar.customizationIdentifier)
     f.windows.window(for: original.id)?.performClose(nil)
     w.showRepositories()
     #expect(f.windows.controllers.count == 1 && w.activeTab === original && original.showsRepositoryPicker)
@@ -855,5 +876,138 @@ func nativeHistoryScrollsBehindTheStatusBar(paginated: Bool) async throws {
     try hierarchy(pickerFrame).write(to: output.appendingPathComponent("repository-picker-views.txt"), atomically: true, encoding: .utf8)
     w.returnToRepository(from: first.store)
     #expect(w.tabs.count == 1 && !first.showsRepositoryPicker && first.store.commitSubject == "Improve repository navigation")
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}
+
+@Test @MainActor func lazyRestoredTabsUpdateDescriptorsPreserveFrameAndMountOnDemand() async throws {
+    let fixture = try await WorkingAppFixture.make()
+    defer { fixture.clean() }
+    let seed = RepositoryWorkspace(library: fixture.store.library)
+    var savedTabs: [WorkspaceSessionTab] = []
+    for index in 0..<4 {
+        let repository = try await GitRepository.create(at: fixture.root.appendingPathComponent("Lazy-\(index)"))
+        savedTabs.append(WorkspaceSessionTab(id: UUID(), path: await repository.root.path, choosing: false, navigation: seed.activeStore.sessionState))
+    }
+    let order = savedTabs.map(\.id)
+    let selected = order[1]
+    let customFrame = NSRect(x: -10000, y: -10000, width: 1680, height: 960)
+    let group = WorkspaceWindowGroup(tabs: order, selected: selected, x: customFrame.minX, y: customFrame.minY, width: customFrame.width, height: customFrame.height)
+    try seed.session.save(WorkspaceSession(tabs: savedTabs, selected: selected, windows: [group]))
+
+    let restored = RepositoryWorkspace(library: seed.library)
+    let windows = NativeRepositoryWindows(workspace: restored, permitsPresentation: false)
+    defer { windows.stop(); restored.shutdown() }
+    windows.holdPresentation()
+    windows.start()
+    await restored.restoreSavedSession()
+    windows.releasePresentation()
+
+    let tab0 = try #require(restored.tabs.first { $0.id == order[0] })
+    let window0 = try #require(windows.window(for: order[0]))
+    let window1 = try #require(windows.window(for: order[1]))
+    let window2 = try #require(windows.window(for: order[2]))
+    let window3 = try #require(windows.window(for: order[3]))
+    #expect(window1.contentViewController != nil)
+    #expect(window0.contentViewController == nil && window2.contentViewController == nil && window3.contentViewController == nil)
+    #expect(window0.tab.title == "Lazy-0")
+
+    // Unmounted tabs still track live descriptor updates (spinner + title) without mounting SwiftUI views.
+    tab0.store.isBusy = true
+    for _ in 0..<40 {
+        if window0.tab.accessoryView is NSProgressIndicator { break }
+        try await Task.sleep(for: .milliseconds(15))
+    }
+    #expect(window0.tab.accessoryView is NSProgressIndicator)
+    #expect(window0.contentViewController == nil)
+    tab0.store.isBusy = false
+    for _ in 0..<40 {
+        if window0.tab.accessoryView == nil { break }
+        try await Task.sleep(for: .milliseconds(15))
+    }
+    #expect(window0.tab.accessoryView == nil)
+    tab0.isChoosingRepository = true
+    for _ in 0..<40 {
+        if window0.tab.title == String(localized: "Repositories") { break }
+        try await Task.sleep(for: .milliseconds(15))
+    }
+    #expect(window0.tab.title == String(localized: "Repositories"))
+    #expect(window0.contentViewController == nil)
+
+    // Closing an inactive unmounted tab never mounts its SwiftUI content.
+    #expect(restored.close(order[3]))
+    #expect(windows.window(for: order[3]) == nil && window3.contentViewController == nil)
+
+    // Selecting an unmounted tab via the native tab group mounts it synchronously without changing the group's frame.
+    let tabGroup = try #require(window1.tabGroup)
+    window1.setFrame(customFrame, display: false)
+    tabGroup.selectedWindow = window2
+    #expect(restored.selectedID == order[2])
+    #expect(window2.contentViewController != nil)
+    #expect(window2.frame.size == customFrame.size)
+    #expect(window2.toolbar?.identifier == RepositoryToolbar.customizationIdentifier)
+    #expect(sidebarAccessoryViews("repository.menu", in: window2).count == 1)
+
+    // Detaching an unmounted tab into its own window group mounts it once membership updates.
+    tabGroup.removeWindow(window0)
+    for _ in 0..<40 {
+        if window0.contentViewController != nil { break }
+        try await Task.sleep(for: .milliseconds(15))
+    }
+    #expect(window0.contentViewController != nil)
+    #expect(window0.tabGroup !== tabGroup)
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}
+
+@Test @MainActor func lazyMultiGroupRestoreKeepsSecondaryGroupsUnmountedAndReopensNativeCloseCleanly() async throws {
+    let fixture = try await WorkingAppFixture.make()
+    defer { fixture.clean() }
+    let seed = RepositoryWorkspace(library: fixture.store.library)
+    var savedTabs: [WorkspaceSessionTab] = []
+    for index in 0..<6 {
+        let repository = try await GitRepository.create(at: fixture.root.appendingPathComponent("Group-\(index)"))
+        savedTabs.append(WorkspaceSessionTab(id: UUID(), path: await repository.root.path, choosing: false, navigation: seed.activeStore.sessionState))
+    }
+    let ids = savedTabs.map(\.id)
+    let activeGroup = WorkspaceWindowGroup(tabs: [ids[0], ids[1], ids[2]], selected: ids[1], x: -10000, y: -10000, width: 1420, height: 900)
+    let secondaryGroup = WorkspaceWindowGroup(tabs: [ids[3], ids[4], ids[5]], selected: ids[4], x: -10000, y: -10000, width: 1420, height: 900)
+    try seed.session.save(WorkspaceSession(tabs: savedTabs, selected: ids[1], windows: [activeGroup, secondaryGroup]))
+
+    let restored = RepositoryWorkspace(library: seed.library)
+    let windows = NativeRepositoryWindows(workspace: restored, permitsPresentation: false)
+    defer { windows.stop(); restored.shutdown() }
+    windows.holdPresentation()
+    windows.start()
+    await restored.restoreSavedSession()
+    windows.releasePresentation()
+
+    // Wait past any async membershipChanged() tick to ensure secondary groups' unselected anchors are never mounted.
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(restored.selectedID == ids[1])
+    #expect(windows.window(for: ids[1])?.contentViewController != nil)
+    for id in ids where id != ids[1] {
+        #expect(windows.window(for: id)?.contentViewController == nil)
+    }
+    #expect(windows.sessionWindows().contains { $0.tabs == [ids[0], ids[1], ids[2]] && $0.selected == ids[1] })
+    #expect(windows.sessionWindows().contains { $0.tabs == [ids[3], ids[4], ids[5]] && $0.selected == ids[4] })
+
+    // Closing the active group falls back cleanly to a remaining window and mounts it.
+    let activeWindow = try #require(windows.window(for: ids[1]))
+    windows.closeWindowGroup(activeWindow)
+    #expect(windows.window(for: restored.selectedID)?.contentViewController != nil)
+
+    // Closing all remaining tabs down to the last window and closing natively via performClose
+    // must remount cleanly when reopened (no stale mounted state from the closed window).
+    for id in restored.tabs.map(\.id) where id != ids[4] {
+        #expect(restored.close(id))
+    }
+    let lastWindow = try #require(windows.window(for: ids[4]))
+    #expect(lastWindow.contentViewController != nil)
+    lastWindow.performClose(nil)
+    #expect(windows.controllers.isEmpty && lastWindow.contentViewController == nil && lastWindow.toolbar == nil)
+    windows.reopen()
+    let reopened = try #require(windows.window(for: ids[4]))
+    #expect(reopened !== lastWindow)
+    #expect(reopened.contentViewController != nil)
+    #expect(reopened.toolbar?.identifier == RepositoryToolbar.customizationIdentifier)
     #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
 }

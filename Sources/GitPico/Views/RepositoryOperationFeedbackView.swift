@@ -236,6 +236,7 @@ struct RepositoryToolbarActivityView: View {
         .overlay {
             Capsule().strokeBorder(statusTint.opacity(borderOpacity), lineWidth: 0.75)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: feedback.phase)
+                .allowsHitTesting(false)
         }
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.07), radius: 3, y: 1)
         .onHover { hovering = $0 }
@@ -257,6 +258,7 @@ struct RepositoryToolbarActivityView: View {
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: progress.fraction)
                 }
                 .frame(width: 15, height: 15)
+                .allowsHitTesting(false)
                 .accessibilityHidden(true)
             } else {
                 ProgressView()

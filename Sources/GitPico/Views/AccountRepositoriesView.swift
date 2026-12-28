@@ -194,7 +194,7 @@ struct AccountRepositoriesView: View {
                 }
                 .padding(.horizontal, 10).frame(width: 270, height: 28)
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(searchFocused ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: searchFocused ? 1.5 : 0.5))
+                .strokeBorderOverlay(RoundedRectangle(cornerRadius: 8), searchFocused ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: searchFocused ? 1.5 : 0.5)
             }.padding(.horizontal, 10).padding(.vertical, 8)
         } bottom: {
             HStack {
@@ -214,7 +214,7 @@ struct AccountRepositoriesView: View {
         }
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5).allowsHitTesting(false))
+        .strokeBorderOverlay(RoundedRectangle(cornerRadius: 12), Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
     }
 
     private func copies(for repository: AccountRepository, in savedByPath: [String: SavedRepository]) -> [SavedRepository] {

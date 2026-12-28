@@ -84,7 +84,7 @@ struct StashDetailView: View {
             if let failure { InspectionErrorView(message: failure).padding(insets) }
             else if let detail {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         CommitSummaryHeader(message: stash.subject, author: detail.commit.author, email: detail.commit.email, date: detail.commit.date) {
                             HStack(spacing: 6) {
                                 Text("Based on").foregroundStyle(.secondary)

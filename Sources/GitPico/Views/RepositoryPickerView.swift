@@ -18,7 +18,7 @@ private struct RepositoryOpeningProgressView: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
+                .strokeBorderOverlay(RoundedRectangle(cornerRadius: 12, style: .continuous), Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
                 .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
             }
         }
@@ -167,7 +167,7 @@ struct RepositoryPickerView: View {
                     }
                     .padding(.horizontal, 10).frame(width: 300, height: 28)
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(searchFocused ? Color.accentColor.opacity(0.7) : Color(nsColor: .separatorColor), lineWidth: searchFocused ? 1.5 : 0.5))
+                    .strokeBorderOverlay(RoundedRectangle(cornerRadius: 8, style: .continuous), searchFocused ? Color.accentColor.opacity(0.7) : Color(nsColor: .separatorColor), lineWidth: searchFocused ? 1.5 : 0.5)
                     Menu {
                         Button("Manage Library…") { store.showingRepositoryLibrary = true }
                         Button("Repair Repository Pointers…") { store.infrastructure(.repair) }
@@ -188,7 +188,7 @@ struct RepositoryPickerView: View {
             }
             .background(Color(nsColor: .controlBackgroundColor).opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
+            .strokeBorderOverlay(RoundedRectangle(cornerRadius: 12, style: .continuous), Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
             .staggeredEntrance(isShowing: pageEntered, index: 2, style: .pane, delay: 0.085)
             if let error = workspace.library.error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Pico.deletion) }
         }.frame(maxWidth: 920, maxHeight: .infinity)
@@ -247,7 +247,7 @@ struct ActionCard: View {
             }
             .padding(12).frame(maxWidth: .infinity)
             .background(Color(nsColor: .controlBackgroundColor).opacity(hovering ? 1 : 0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(hovering ? Color.accentColor.opacity(0.45) : Color(nsColor: .separatorColor).opacity(0.6), lineWidth: hovering ? 1 : 0.5))
+            .strokeBorderOverlay(RoundedRectangle(cornerRadius: 12, style: .continuous), hovering ? Color.accentColor.opacity(0.45) : Color(nsColor: .separatorColor).opacity(0.6), lineWidth: hovering ? 1 : 0.5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { value in withAnimation(.easeOut(duration: 0.12)) { hovering = value } }

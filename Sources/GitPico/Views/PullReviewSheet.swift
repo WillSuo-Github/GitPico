@@ -87,7 +87,7 @@ struct PullReviewSheet: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(upstreamChipBackground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(hoveringUpstream ? 0.18 : 0.10), lineWidth: 0.5))
+                        .strokeBorderOverlay(RoundedRectangle(cornerRadius: 7, style: .continuous), Color.primary.opacity(hoveringUpstream ? 0.18 : 0.10), lineWidth: 0.5)
                         .shadow(color: .black.opacity(colorScheme == .dark ? 0.16 : 0.04), radius: 1, y: 0.5)
                     }
                     .buttonStyle(.plain)
@@ -122,7 +122,7 @@ struct PullReviewSheet: View {
                 .padding(.horizontal, 9)
                 .padding(.vertical, 7)
                 .background(Color.primary.opacity(colorScheme == .dark ? 0.055 : 0.032), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5))
+                .strokeBorderOverlay(RoundedRectangle(cornerRadius: 11, style: .continuous), Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5)
 
                 if !upstreamResolved {
                     Text("The upstream is not available locally. Pull will fetch it; if it was deleted, update the tracking branch.")
@@ -233,7 +233,7 @@ struct PullReviewSheet: View {
         }
         .padding(11)
         .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(tint.opacity(0.28), lineWidth: 0.5))
+        .strokeBorderOverlay(RoundedRectangle(cornerRadius: 11, style: .continuous), tint.opacity(0.28), lineWidth: 0.5)
     }
 
     private var footer: some View {
@@ -303,9 +303,10 @@ private struct PullStrategyCard: View {
             .padding(11)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(cardBackground, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.07), lineWidth: selected ? 1.5 : 0.5)
+            .strokeBorderOverlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous),
+                selected ? Color.accentColor : Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.07),
+                lineWidth: selected ? 1.5 : 0.5
             )
             .shadow(color: selected ? Color.accentColor.opacity(colorScheme == .dark ? 0.22 : 0.13) : .clear, radius: 4, y: 1)
             .shadow(color: selected ? .black.opacity(colorScheme == .dark ? 0.26 : 0.05) : .clear, radius: 5, y: 2)

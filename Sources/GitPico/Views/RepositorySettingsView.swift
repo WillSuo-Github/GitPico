@@ -122,7 +122,7 @@ struct IgnoreFileEditor: View {
             }
             TextEditor(text: $draft.text).environment(\.layoutDirection, .leftToRight).font(.system(size: 12, design: .monospaced)).scrollContentBackground(.hidden).padding(8)
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+                .strokeBorderOverlay(RoundedRectangle(cornerRadius: 8, style: .continuous), Color(nsColor: .separatorColor), lineWidth: 0.5)
                 .disabled(draft.original == nil || draft.loading || store.isBusy)
             if let error = draft.error { Text(error).font(.caption).foregroundStyle(Pico.deletion).textSelection(.enabled) }
             HStack {

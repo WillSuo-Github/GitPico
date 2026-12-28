@@ -248,7 +248,7 @@ private struct SplitDiffSideCell: View {
         .frame(width: width, height: height, alignment: .leading)
         .background(background(line))
         .overlay {
-            if focused { Rectangle().strokeBorder(Color.accentColor, lineWidth: 1) }
+            if focused { Rectangle().strokeBorder(Color.accentColor, lineWidth: 1).allowsHitTesting(false) }
         }
         .overlay(alignment: .leading) {
             if let line, line.kind == .addition || line.kind == .deletion {
@@ -318,7 +318,7 @@ struct UnifiedDiffLineRow: View, Equatable {
             DiffLineView(line: line, fontSize: fontSize, code: code, query: query).equatable()
         }
         .frame(minWidth: minimumWidth, alignment: .leading)
-        .overlay { if focused { Rectangle().strokeBorder(Color.accentColor, lineWidth: 1) } }
+        .overlay { if focused { Rectangle().strokeBorder(Color.accentColor, lineWidth: 1).allowsHitTesting(false) } }
         .background(selected ? Color.accentColor.opacity(0.23) : .clear)
         .environment(\.layoutDirection, .leftToRight)
     }

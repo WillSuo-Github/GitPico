@@ -109,7 +109,7 @@ struct RemoteEditSheet: View {
             .padding(6)
             .frame(height: height)
             .background(Color(nsColor: .textBackgroundColor).opacity(colorScheme == .dark ? 0.65 : 0.95), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.12), lineWidth: 0.5))
+            .strokeBorderOverlay(RoundedRectangle(cornerRadius: 8, style: .continuous), Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.12), lineWidth: 0.5)
     }
 }
 

@@ -62,7 +62,7 @@ struct AuthorAvatar: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(LinearGradient(colors: [tint.opacity(0.85), tint], startPoint: .top, endPoint: .bottom), in: Circle())
-            .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+            .strokeBorderOverlay(Circle(), .white.opacity(0.18), lineWidth: 0.5)
             .accessibilityHidden(true)
     }
 }
@@ -78,7 +78,7 @@ struct RepositoryGlyph: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(LinearGradient(colors: [tint.opacity(0.8), tint], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 0.5))
+            .strokeBorderOverlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous), .white.opacity(0.2), lineWidth: 0.5)
             .accessibilityHidden(true)
     }
 }
@@ -188,11 +188,29 @@ struct CardBackground: ViewModifier {
     func body(content: Content) -> some View {
         content.padding(padding)
             .background(Color(nsColor: .controlBackgroundColor).opacity(0.7), in: RoundedRectangle(cornerRadius: Pico.corner, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Pico.corner, style: .continuous).strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
+            .strokeBorderOverlay(RoundedRectangle(cornerRadius: Pico.corner, style: .continuous), Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
     }
 }
 extension View {
     func card(padding: CGFloat = 14) -> some View { modifier(CardBackground(padding: padding)) }
+
+    /// Draws a purely decorative border outside SwiftUI's hit-testing graph so AppKit
+    /// window drag-region passes do not CPU-stroke rounded paths across scroll views.
+    func strokeBorderOverlay<S: InsettableShape, Style: ShapeStyle>(
+        _ shape: S,
+        _ style: Style,
+        lineWidth: CGFloat = 0.5
+    ) -> some View {
+        overlay { shape.strokeBorder(style, lineWidth: lineWidth).allowsHitTesting(false) }
+    }
+
+    func strokeBorderOverlay<S: InsettableShape, Style: ShapeStyle>(
+        _ shape: S,
+        _ style: Style,
+        style strokeStyle: StrokeStyle
+    ) -> some View {
+        overlay { shape.strokeBorder(style, style: strokeStyle).allowsHitTesting(false) }
+    }
 }
 
 /// Compact "label  value" row for metadata grids.
@@ -333,7 +351,7 @@ struct SheetSurfaceModifier: ViewModifier {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.primary.opacity(colorScheme == .dark ? 0.055 : 0.032), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5))
+            .strokeBorderOverlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous), Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5)
     }
 }
 

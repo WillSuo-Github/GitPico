@@ -83,7 +83,7 @@ struct BranchCleanupSheet: View {
             }
             .background(Color.primary.opacity(colorScheme == .dark ? 0.055 : 0.032), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5))
+            .strokeBorderOverlay(RoundedRectangle(cornerRadius: 11, style: .continuous), Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5)
 
             Text("Tracking status reflects the last fetch. Patch equivalence is a review hint, not proof of a hosted PR merge. Combined patches are compared with the last 200 first-parent commits in the base.")
                 .font(.system(size: 11, design: .rounded))

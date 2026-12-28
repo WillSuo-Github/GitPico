@@ -95,6 +95,7 @@ struct RepositoryActivityButton: View {
         .overlay {
             RoundedRectangle(cornerRadius: 5).strokeBorder(emphasis.opacity(isRunning || needsReview ? 0.18 : 0), lineWidth: 0.5)
                 .animation(stateAnimation, value: isRunning)
+                .allowsHitTesting(false)
         }
         .overlay(alignment: .bottom) {
             if isRunning {
