@@ -3,13 +3,28 @@ import Observation
 import SwiftUI
 
 @MainActor final class NativeRepositoryWindows: RepositoryWindowRouting {
+    struct BackgroundPrewarmPolicy: Equatable, Sendable {
+        var initialDelay: Duration
+        var stepDelay: Duration
+        var busyRetryDelay: Duration
+
+        static let `default` = Self(
+            initialDelay: .milliseconds(1200),
+            stepDelay: .milliseconds(300),
+            busyRetryDelay: .milliseconds(400)
+        )
+    }
+
     let workspace: RepositoryWorkspace
     let permitsPresentation: Bool
+    var backgroundPrewarmPolicy: BackgroundPrewarmPolicy?
     private(set) var controllers: [UUID: RepositoryWindowController] = [:]
     private var mountingWindows: Set<ObjectIdentifier> = []
     private var pendingPresentationFronts: [ObjectIdentifier: UUID] = [:]
     private var pendingPresentationQueue: [ObjectIdentifier] = []
     private var presentationGeneration = 0
+    private var prewarmGeneration = 0
+    private var prewarmTask: Task<Void, Never>?
     private var observers: [ObjectIdentifier: NSKeyValueObservation] = [:]
     private var membershipObservers: [ObjectIdentifier: NSKeyValueObservation] = [:]
     private var occlusionObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
@@ -26,9 +41,14 @@ import SwiftUI
     private(set) var presentationHeld = false
     private var heldSelections: [UUID] = []
 
-    init(workspace: RepositoryWorkspace, permitsPresentation: Bool = true) {
+    init(
+        workspace: RepositoryWorkspace,
+        permitsPresentation: Bool = true,
+        backgroundPrewarmPolicy: BackgroundPrewarmPolicy? = nil
+    ) {
         self.workspace = workspace
         self.permitsPresentation = permitsPresentation
+        self.backgroundPrewarmPolicy = backgroundPrewarmPolicy ?? (permitsPresentation ? .default : nil)
     }
     func start() {
         workspace.windowRouting = self
@@ -37,6 +57,7 @@ import SwiftUI
     func stop() {
         stopping = true
         presentationGeneration += 1
+        cancelBackgroundPrewarm()
         pendingPresentationFronts.removeAll()
         pendingPresentationQueue.removeAll()
         mountingWindows.removeAll()
@@ -117,6 +138,7 @@ import SwiftUI
     func holdPresentation() {
         presentationHeld = true
         presentationGeneration += 1
+        cancelBackgroundPrewarm()
         pendingPresentationFronts.removeAll()
         pendingPresentationQueue.removeAll()
     }
@@ -169,6 +191,8 @@ import SwiftUI
         workspaceChanged()
         if permitsPresentation, !pendingPresentationQueue.isEmpty {
             presentNextSecondaryWindow(relativeTo: activeFronts.last?.tabID, generation: generation)
+        } else {
+            scheduleBackgroundPrewarmIfNeeded()
         }
     }
     private func presentNextSecondaryWindow(relativeTo anchorID: UUID?, generation: Int) {
@@ -197,6 +221,81 @@ import SwiftUI
             }
             if !self.pendingPresentationQueue.isEmpty {
                 self.presentNextSecondaryWindow(relativeTo: anchorID, generation: generation)
+            } else {
+                self.scheduleBackgroundPrewarmIfNeeded()
+            }
+        }
+    }
+    private func cancelBackgroundPrewarm() {
+        prewarmGeneration += 1
+        prewarmTask?.cancel()
+        prewarmTask = nil
+    }
+    private func shouldDeferBackgroundPrewarm() -> Bool {
+        if presentationHeld || synchronizing || !pendingPresentationQueue.isEmpty { return true }
+        if workspace.isSystemAsleep || workspace.tabs.contains(where: \.isBusy) { return true }
+        if permitsPresentation {
+            if NSApp.modalWindow != nil { return true }
+            if controllers.values.compactMap(\.window).contains(where: { $0.attachedSheet != nil || $0.inLiveResize }) {
+                return true
+            }
+        }
+        return false
+    }
+    /// Selects the next unmounted tab to warm quietly in the background, prioritizing tabs
+    /// closest to the active tab in its window group before warming other window groups.
+    func nextBackgroundPrewarmCandidate() -> RepositoryNativeWindow? {
+        func isEligible(_ id: UUID) -> RepositoryNativeWindow? {
+            guard !nativeClosing.contains(id),
+                  let window = window(for: id),
+                  window.contentViewController == nil else { return nil }
+            return window
+        }
+        var visited = Set<UUID>()
+        if let activeWindow = window(for: workspace.selectedID),
+           let members = activeWindow.tabGroup?.windows.compactMap({ ($0 as? RepositoryNativeWindow)?.tabID }),
+           let selectedIndex = members.firstIndex(of: activeWindow.tabID) {
+            var ordered: [UUID] = []
+            for distance in 1..<members.count {
+                let right = selectedIndex + distance
+                if right < members.count { ordered.append(members[right]) }
+                let left = selectedIndex - distance
+                if left >= 0 { ordered.append(members[left]) }
+            }
+            for id in ordered {
+                visited.insert(id)
+                if let candidate = isEligible(id) { return candidate }
+            }
+        }
+        for tab in workspace.tabs where !visited.contains(tab.id) {
+            if let candidate = isEligible(tab.id) { return candidate }
+        }
+        return nil
+    }
+    private func scheduleBackgroundPrewarmIfNeeded() {
+        guard let policy = backgroundPrewarmPolicy,
+              !stopping, !workspace.isShuttingDown, !presentationHeld,
+              nextBackgroundPrewarmCandidate() != nil else { return }
+        cancelBackgroundPrewarm()
+        let generation = prewarmGeneration
+        prewarmTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: policy.initialDelay) } catch { return }
+            while let self,
+                  !Task.isCancelled,
+                  !self.stopping,
+                  !self.workspace.isShuttingDown,
+                  self.prewarmGeneration == generation {
+                if self.shouldDeferBackgroundPrewarm() {
+                    do { try await Task.sleep(for: policy.busyRetryDelay) } catch { return }
+                    continue
+                }
+                guard let candidate = self.nextBackgroundPrewarmCandidate() else { break }
+                self.mountContentIfNeeded(for: candidate)
+                guard self.nextBackgroundPrewarmCandidate() != nil else { break }
+                do { try await Task.sleep(for: policy.stepDelay) } catch { return }
+            }
+            if let self, self.prewarmGeneration == generation {
+                self.prewarmTask = nil
             }
         }
     }
@@ -525,6 +624,7 @@ import SwiftUI
             return
         }
         closedGroups.append(group)
+        cancelBackgroundPrewarm()
         synchronizing = true
         let windows = group.tabs.compactMap { controllers.removeValue(forKey: $0)?.window }
         for window in windows { closeManagedWindow(window) }
@@ -539,6 +639,7 @@ import SwiftUI
             workspace.select(remaining)
         }
         workspace.saveSession()
+        scheduleBackgroundPrewarmIfNeeded()
     }
     private func visibleFrame(_ frame: NSRect) -> NSRect {
         guard !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }), let screen = NSScreen.main else { return frame }

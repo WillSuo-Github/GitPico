@@ -1013,3 +1013,72 @@ func nativeHistoryScrollsBehindTheStatusBar(paginated: Bool) async throws {
     #expect(reopened.toolbar?.identifier == RepositoryToolbar.customizationIdentifier)
     #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
 }
+
+@Test @MainActor func backgroundPrewarmMountsInactiveTabsInNeighborOrderAfterSettlingAndYieldsWhenBusy() async throws {
+    let fixture = try await WorkingAppFixture.make()
+    defer { fixture.clean() }
+    let seed = RepositoryWorkspace(library: fixture.store.library)
+    var savedTabs: [WorkspaceSessionTab] = []
+    for index in 0..<5 {
+        let repository = try await GitRepository.create(at: fixture.root.appendingPathComponent("Prewarm-\(index)"))
+        savedTabs.append(WorkspaceSessionTab(id: UUID(), path: await repository.root.path, choosing: false, navigation: seed.activeStore.sessionState))
+    }
+    let ids = savedTabs.map(\.id)
+    let selected = ids[2]
+    let customFrame = NSRect(x: -10000, y: -10000, width: 1480, height: 920)
+    let group = WorkspaceWindowGroup(tabs: ids, selected: selected, x: customFrame.minX, y: customFrame.minY, width: customFrame.width, height: customFrame.height)
+    try seed.session.save(WorkspaceSession(tabs: savedTabs, selected: selected, windows: [group]))
+
+    let restored = RepositoryWorkspace(library: seed.library)
+    let windows = NativeRepositoryWindows(
+        workspace: restored,
+        permitsPresentation: false,
+        backgroundPrewarmPolicy: .init(
+            initialDelay: .milliseconds(40),
+            stepDelay: .milliseconds(15),
+            busyRetryDelay: .milliseconds(20)
+        )
+    )
+    defer { windows.stop(); restored.shutdown() }
+    windows.holdPresentation()
+    windows.start()
+    await restored.restoreSavedSession()
+
+    // Pause pre-warming during an active operation so we can verify initial laziness and candidate ordering.
+    let activeTab = try #require(restored.tabs.first { $0.id == selected })
+    activeTab.store.isBusy = true
+    windows.releasePresentation()
+
+    // Immediately after release, only the active tab is mounted and closest neighbor (ids[3]) is prioritized first.
+    let activeWindow = try #require(windows.window(for: selected))
+    activeWindow.setFrame(customFrame, display: false)
+    #expect(activeWindow.contentViewController != nil)
+    for id in ids where id != selected {
+        #expect(windows.window(for: id)?.contentViewController == nil)
+    }
+    #expect(windows.nextBackgroundPrewarmCandidate()?.tabID == ids[3])
+
+    // While a tab is busy, pre-warming stays yielded and does not mount background tabs.
+    try await Task.sleep(for: .milliseconds(90))
+    for id in ids where id != selected {
+        #expect(windows.window(for: id)?.contentViewController == nil)
+    }
+
+    // Once idle, all remaining tabs pre-warm quietly without changing selection or frame.
+    activeTab.store.isBusy = false
+    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+    while ContinuousClock.now < deadline {
+        if ids.allSatisfy({ windows.window(for: $0)?.contentViewController != nil }) { break }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    for id in ids {
+        let window = try #require(windows.window(for: id))
+        #expect(window.contentViewController != nil)
+        #expect(window.frame.size == customFrame.size)
+        #expect(window.toolbar?.identifier == RepositoryToolbar.customizationIdentifier)
+    }
+    #expect(restored.selectedID == selected)
+    #expect((windows.window(for: selected)?.tabGroup?.selectedWindow as? RepositoryNativeWindow)?.tabID == selected)
+    #expect(windows.nextBackgroundPrewarmCandidate() == nil)
+    #expect(!NSApp.isActive && NSApp.windows.filter(\.isVisible).isEmpty)
+}
