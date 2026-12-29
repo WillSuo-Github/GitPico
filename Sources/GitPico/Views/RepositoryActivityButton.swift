@@ -146,8 +146,14 @@ struct RepositoryActivityDetailsView: View {
                 Label(feedback.title, systemImage: feedback.activitySymbol)
                     .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(feedback.activityTint)
                     .fixedSize(horizontal: false, vertical: true)
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let end = feedback.phase == .running ? context.date : store.feedbackFinishedAt ?? context.date
+                if feedback.phase == .running {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let end = context.date
+                        Text(feedback.started.formatted(date: .omitted, time: .standard) + " · " + Duration.seconds(max(0, end.timeIntervalSince(feedback.started))).formatted(.units(allowed: [.seconds], width: .wide)))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    let end = store.feedbackFinishedAt ?? feedback.started
                     Text(feedback.started.formatted(date: .omitted, time: .standard) + " · " + Duration.seconds(max(0, end.timeIntervalSince(feedback.started))).formatted(.units(allowed: [.seconds], width: .wide)))
                         .font(.caption).foregroundStyle(.secondary)
                 }

@@ -196,6 +196,7 @@ final class RepositoryStore {
     @ObservationIgnored var automaticMonitorTask: Task<Void, Never>?
     @ObservationIgnored var automaticRefreshTask: Task<Void, Never>?
     @ObservationIgnored var automaticRefreshPending = false
+    @ObservationIgnored var deferredAutomaticRefresh = false
     @ObservationIgnored var automaticRefreshEpoch = UUID()
     @ObservationIgnored var lastBackgroundFetch = Date.distantPast
     @ObservationIgnored var suppressOperationFeedback = false
@@ -453,7 +454,11 @@ final class RepositoryStore {
                     return PreparedPatch.make(value, path: path)
                 }.value
                 guard !Task.isCancelled, detailToken == token else { return }
-                workingPreparedDiff = prepared; diff = value; isLoadingDiff = false
+                if workingPreparedDiff?.source != prepared.source || workingPreparedDiff == nil {
+                    workingPreparedDiff = prepared
+                }
+                if diff != value { diff = value }
+                isLoadingDiff = false
             } catch is CancellationError { }
             catch {
                 guard detailToken == token else { return }

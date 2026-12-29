@@ -158,3 +158,59 @@ import Testing
     #expect(try Data(contentsOf: archive.file) == original)
     reopened.conflictDraftSaveTask?.cancel()
 }
+
+@MainActor private final class VisibilityStubRouting: RepositoryWindowRouting {
+    var visibleTabs: Set<UUID> = []
+    func closeSelectedWindow() {}
+    func reopenIfClosed() {}
+    func prepareNewTab(from id: UUID) {}
+    func workspaceChanged() {}
+    func cycleNativeTabs(_ offset: Int) -> Bool { false }
+    func isTabVisiblyPresented(_ id: UUID) -> Bool { visibleTabs.contains(id) }
+}
+
+@Test @MainActor func automaticRefreshDefersForHiddenTabsAndFlushesWhenPresented() async throws {
+    let f = try await WorkingAppFixture.make(); defer { f.clean() }
+    let root = await f.repository.root
+    let workspace = RepositoryWorkspace(
+        library: f.store.library,
+        draftsFile: f.root.appendingPathComponent("visibility-drafts.json")
+    )
+    defer { workspace.shutdown() }
+    await workspace.open(root)
+    let tab = workspace.activeTab
+    let routing = VisibilityStubRouting()
+    workspace.windowRouting = routing
+
+    try await f.write("a.txt", "edited while hidden\n")
+    tab.store.requestAutomaticRefresh()
+    #expect(tab.store.deferredAutomaticRefresh)
+    #expect(tab.store.automaticRefreshTask == nil)
+    #expect(tab.store.changes.isEmpty)
+
+    // Activating the app while the tab is still occluded keeps it deferred.
+    workspace.refreshExternalChanges()
+    #expect(tab.store.deferredAutomaticRefresh)
+    #expect(tab.store.automaticRefreshTask == nil)
+
+    // Once the tab becomes visible and flushes, the external change is picked up.
+    routing.visibleTabs.insert(tab.id)
+    tab.store.flushDeferredAutomaticRefreshIfNeeded()
+    #expect(!tab.store.deferredAutomaticRefresh)
+    try await waitUntil { tab.store.changes.contains { $0.path == "a.txt" } }
+}
+
+@Test @MainActor func noOpAutomaticRefreshPreservesLastUpdatedTimestamp() async throws {
+    let f = try await WorkingAppFixture.make(); defer { f.store.stopAutomaticRefresh(); f.clean() }
+    #expect(f.store.lastUpdated == nil)
+    await f.store.refreshAutomatically()
+    let initialUpdated = try #require(f.store.lastUpdated)
+    try await Task.sleep(for: .milliseconds(20))
+    await f.store.refreshAutomatically()
+    #expect(f.store.lastUpdated == initialUpdated)
+
+    try await f.write("a.txt", "real change\n")
+    await f.store.refreshAutomatically()
+    #expect(f.store.changes.contains { $0.path == "a.txt" })
+    #expect(f.store.lastUpdated != initialUpdated)
+}

@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import Sentry
+import Synchronization
 
 struct CrashReportingConfiguration: Equatable, Sendable {
     let dsn: String
@@ -58,6 +60,10 @@ struct CrashReportingConfiguration: Equatable, Sendable {
         return raw
     }
 
+    static func isAppHangEvent(_ event: Event) -> Bool {
+        event.exceptions?.contains { $0.mechanism?.type == "AppHang" } == true
+    }
+
     private static var currentIsDebugBuild: Bool {
         #if DEBUG
         true
@@ -67,8 +73,225 @@ struct CrashReportingConfiguration: Equatable, Sendable {
     }
 }
 
+/// Gates Sentry's macOS App Hang watchdog so inactive/background App Nap, system sleep/wake,
+/// and display reconfiguration stalls do not report false-positive App Hang events.
+final class AppHangTrackingGate: Sendable {
+    static let defaultSettlingCooldown: TimeInterval = 5.0
+
+    private struct State: Sendable {
+        var isApplicationActive: Bool
+        var isSystemAsleep = false
+        var areScreensAsleep = false
+        var cooldownUntil: Date?
+        var isTrackingEnabled: Bool
+        var cooldownGeneration: UInt64 = 0
+
+        func shouldTrack(at now: Date) -> Bool {
+            guard isApplicationActive, !isSystemAsleep, !areScreensAsleep else { return false }
+            if let cooldownUntil, now < cooldownUntil { return false }
+            return true
+        }
+    }
+
+    private let state: Mutex<State>
+    private let cooldownDuration: TimeInterval
+    private let now: @Sendable () -> Date
+    private let onPause: @Sendable () -> Void
+    private let onResume: @Sendable () -> Void
+    private let cooldownTask = Mutex<Task<Void, Never>?>(nil)
+
+    init(
+        isApplicationActive: Bool,
+        initialTrackingEnabled: Bool = true,
+        cooldownDuration: TimeInterval = defaultSettlingCooldown,
+        now: @escaping @Sendable () -> Date = Date.init,
+        onPause: @escaping @Sendable () -> Void,
+        onResume: @escaping @Sendable () -> Void
+    ) {
+        self.state = Mutex(State(isApplicationActive: isApplicationActive, isTrackingEnabled: initialTrackingEnabled))
+        self.cooldownDuration = max(0, cooldownDuration)
+        self.now = now
+        self.onPause = onPause
+        self.onResume = onResume
+    }
+
+    deinit {
+        cooldownTask.withLock { $0?.cancel(); $0 = nil }
+    }
+
+    var isTrackingEnabled: Bool {
+        state.withLock { $0.isTrackingEnabled }
+    }
+
+    func shouldReportAppHangEvent(at date: Date? = nil) -> Bool {
+        let timestamp = date ?? now()
+        return state.withLock { $0.shouldTrack(at: timestamp) }
+    }
+
+    func filterEvent(_ event: Event) -> Event? {
+        guard CrashReportingConfiguration.isAppHangEvent(event) else { return event }
+        return shouldReportAppHangEvent() ? event : nil
+    }
+
+    func syncInitialState() {
+        applyTransition()
+    }
+
+    func setApplicationActive(_ active: Bool) {
+        state.withLock { $0.isApplicationActive = active }
+        applyTransition()
+    }
+
+    func setSystemAsleep(_ asleep: Bool) {
+        let current = now()
+        state.withLock { state in
+            state.isSystemAsleep = asleep
+            if !asleep {
+                extendCooldown(&state, from: current)
+            }
+        }
+        applyTransition(at: current)
+    }
+
+    func setScreensAsleep(_ asleep: Bool) {
+        let current = now()
+        state.withLock { state in
+            state.areScreensAsleep = asleep
+            if !asleep {
+                extendCooldown(&state, from: current)
+            }
+        }
+        applyTransition(at: current)
+    }
+
+    func recordDisplayReconfiguration() {
+        let current = now()
+        state.withLock { state in
+            extendCooldown(&state, from: current)
+        }
+        applyTransition(at: current)
+    }
+
+    func reevaluate(at date: Date? = nil) {
+        applyTransition(at: date ?? now())
+    }
+
+    private func extendCooldown(_ state: inout State, from current: Date) {
+        guard cooldownDuration > 0 else { return }
+        let deadline = current.addingTimeInterval(cooldownDuration)
+        if let existing = state.cooldownUntil {
+            state.cooldownUntil = max(existing, deadline)
+        } else {
+            state.cooldownUntil = deadline
+        }
+        state.cooldownGeneration &+= 1
+    }
+
+    private func applyTransition(at timestamp: Date? = nil) {
+        let current = timestamp ?? now()
+        enum Action { case none, pause, resume }
+        var action: Action = .none
+        var scheduledDelay: TimeInterval?
+        var scheduledGeneration: UInt64 = 0
+
+        state.withLock { state in
+            if let deadline = state.cooldownUntil, current >= deadline {
+                state.cooldownUntil = nil
+            }
+            let desired = state.shouldTrack(at: current)
+            if desired != state.isTrackingEnabled {
+                state.isTrackingEnabled = desired
+                action = desired ? .resume : .pause
+            }
+            if !desired, state.isApplicationActive, !state.isSystemAsleep, !state.areScreensAsleep,
+               let deadline = state.cooldownUntil {
+                scheduledDelay = max(0.05, deadline.timeIntervalSince(current))
+                scheduledGeneration = state.cooldownGeneration
+            }
+        }
+
+        switch action {
+        case .none: break
+        case .pause: onPause()
+        case .resume: onResume()
+        }
+
+        if let scheduledDelay {
+            scheduleCooldownReevaluation(after: scheduledDelay, generation: scheduledGeneration)
+        } else {
+            cooldownTask.withLock { $0?.cancel(); $0 = nil }
+        }
+    }
+
+    private func scheduleCooldownReevaluation(after delay: TimeInterval, generation: UInt64) {
+        cooldownTask.withLock { existing in
+            existing?.cancel()
+            existing = Task { [weak self] in
+                let nanoseconds = UInt64((delay * 1_000_000_000).rounded(.up))
+                do { try await Task.sleep(nanoseconds: nanoseconds) } catch { return }
+                guard let self else { return }
+                let stillCurrent = self.state.withLock { $0.cooldownGeneration == generation }
+                guard stillCurrent else { return }
+                self.reevaluate()
+            }
+        }
+    }
+}
+
+@MainActor final class AppHangLifecycleObserver {
+    let gate: AppHangTrackingGate
+    private let defaultCenter: NotificationCenter
+    private let workspaceCenter: NotificationCenter
+    private var defaultObservers: [NSObjectProtocol] = []
+    private var workspaceObservers: [NSObjectProtocol] = []
+
+    init(
+        gate: AppHangTrackingGate,
+        defaultCenter: NotificationCenter = .default,
+        workspaceCenter: NotificationCenter = NSWorkspace.shared.notificationCenter
+    ) {
+        self.gate = gate
+        self.defaultCenter = defaultCenter
+        self.workspaceCenter = workspaceCenter
+        defaultObservers = [
+            defaultCenter.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [gate] _ in
+                gate.setApplicationActive(true)
+            },
+            defaultCenter.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [gate] _ in
+                gate.setApplicationActive(false)
+            },
+            defaultCenter.addObserver(forName: NSApplication.didHideNotification, object: nil, queue: .main) { [gate] _ in
+                gate.setApplicationActive(false)
+            },
+            defaultCenter.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [gate] _ in
+                gate.recordDisplayReconfiguration()
+            }
+        ]
+        workspaceObservers = [
+            workspaceCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [gate] _ in
+                gate.setSystemAsleep(true)
+            },
+            workspaceCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [gate] _ in
+                gate.setSystemAsleep(false)
+            },
+            workspaceCenter.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [gate] _ in
+                gate.setScreensAsleep(true)
+            },
+            workspaceCenter.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [gate] _ in
+                gate.setScreensAsleep(false)
+            }
+        ]
+    }
+
+    isolated deinit {
+        for observer in defaultObservers { defaultCenter.removeObserver(observer) }
+        for observer in workspaceObservers { workspaceCenter.removeObserver(observer) }
+    }
+}
+
 @MainActor enum CrashReporting {
     private(set) static var started = false
+    private static var appHangObserver: AppHangLifecycleObserver?
 
     static func startIfConfigured(
         bundle: Bundle = .main,
@@ -81,6 +304,13 @@ struct CrashReportingConfiguration: Equatable, Sendable {
             arguments: arguments,
             environment: environment
         ) else { return }
+
+        let gate = AppHangTrackingGate(
+            isApplicationActive: NSApp?.isActive ?? false,
+            initialTrackingEnabled: true,
+            onPause: { SentrySDK.pauseAppHangTracking() },
+            onResume: { SentrySDK.resumeAppHangTracking() }
+        )
 
         SentrySDK.start { options in
             options.dsn = config.dsn
@@ -95,6 +325,9 @@ struct CrashReportingConfiguration: Equatable, Sendable {
             options.enableNetworkBreadcrumbs = false
             options.enableNetworkTracking = false
             options.enableFileIOTracing = false
+            options.beforeSend = { event in
+                gate.filterEvent(event)
+            }
             options.beforeBreadcrumb = { breadcrumb in
                 for key in ["url", "path", "file", "filename", "command"] {
                     breadcrumb.setData(value: nil, key: key)
@@ -102,6 +335,8 @@ struct CrashReportingConfiguration: Equatable, Sendable {
                 return breadcrumb
             }
         }
+        gate.syncInitialState()
+        appHangObserver = AppHangLifecycleObserver(gate: gate)
         started = true
     }
 }

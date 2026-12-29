@@ -24,7 +24,7 @@ extension RepositoryStore {
     func stopAutomaticRefresh() {
         automaticMonitorTask?.cancel(); automaticMonitorTask = nil; fileMonitor = nil
         automaticRefreshTask?.cancel(); automaticRefreshTask = nil
-        automaticRefreshPending = false; automaticRefreshEpoch = UUID()
+        automaticRefreshPending = false; deferredAutomaticRefresh = false; automaticRefreshEpoch = UUID()
     }
     func fetchInBackground() async {
         _ = await performBackgroundFetch()
@@ -110,8 +110,13 @@ extension RepositoryStore {
         }
         return nil
     }
-    func requestAutomaticRefresh() {
+    func requestAutomaticRefresh(bypassVisibilityDeferral: Bool = false) {
         guard repository != nil else { return }
+        if !bypassVisibilityDeferral, workspace?.shouldDeferAutomaticRefresh(for: self) == true {
+            deferredAutomaticRefresh = true
+            return
+        }
+        deferredAutomaticRefresh = false
         automaticRefreshPending = true
         guard !isBusy, !isAutomaticallyRefreshing, automaticRefreshTask == nil else { return }
         automaticRefreshTask = Task { [weak self] in
@@ -121,10 +126,14 @@ extension RepositoryStore {
             await self.refreshAutomatically()
         }
     }
+    func flushDeferredAutomaticRefreshIfNeeded() {
+        guard deferredAutomaticRefresh else { return }
+        requestAutomaticRefresh()
+    }
     func refreshAutomatically() async {
         guard !isBusy, !isAutomaticallyRefreshing, let repository, let previous = snapshot else { return }
         let token = repositoryToken, epoch = automaticRefreshEpoch
-        automaticRefreshPending = false; isAutomaticallyRefreshing = true
+        automaticRefreshPending = false; deferredAutomaticRefresh = false; isAutomaticallyRefreshing = true
         defer {
             isAutomaticallyRefreshing = false
             if automaticRefreshPending { requestAutomaticRefresh() }
@@ -135,7 +144,8 @@ extension RepositoryStore {
             let historyChanged = value.references != previous.references || value.head != previous.head
             let changesChanged = value.changes != previous.changes
             let metadataChanged = historyChanged || value.remotes != previous.remotes || value.stashes != previous.stashes || value.operation != previous.operation || value.identity.name != previous.identity.name || value.identity.email != previous.identity.email
-            if changesChanged || metadataChanged || value.ahead != previous.ahead || value.behind != previous.behind { snapshot = value }
+            let snapshotChanged = changesChanged || metadataChanged || value.ahead != previous.ahead || value.behind != previous.behind
+            if snapshotChanged { snapshot = value }
             if historyChanged || value.operation != previous.operation {
                 let undo = try await repository.undoAvailability()
                 let progress = value.operation == .rebase ? try await repository.rebaseProgress() : nil
@@ -147,20 +157,31 @@ extension RepositoryStore {
                 metadataEpoch = UUID(); metadataTask?.cancel(); metadataDirty.formUnion(DeferredMetadata.allCases)
             } else { metadataDirty.formUnion([.submodules, .workflow]) }
             if historyChanged { clearHistoryCache() }
+            var workingFilesChanged = false
             if showAllFiles || showIgnoredFiles || showAssumeUnchanged {
                 let files = try await repository.workingFiles(includeIgnored: showIgnoredFiles)
                 guard token == repositoryToken, epoch == automaticRefreshEpoch, !isBusy else { return }
-                workingFileEntries = files
+                if workingFileEntries != files {
+                    workingFileEntries = files
+                    workingFilesChanged = true
+                }
             }
-            if changesChanged || historyChanged || showAllFiles || showIgnoredFiles || showAssumeUnchanged { await rebuildWorkingList() }
+            if changesChanged || historyChanged || workingFilesChanged { await rebuildWorkingList() }
             guard token == repositoryToken, epoch == automaticRefreshEpoch, !isBusy else { return }
+            var refreshedCurrentChange = false
             if let file = currentChange, !file.isConflicted {
                 workingDiffRequest = nil
                 selectChange(file, staged: file.isStaged && (!file.isUnstaged || stagedDiff))
+                refreshedCurrentChange = true
             }
             if historyChanged, isHistoryDestination { requestHistory() }
-            requestDeferredMetadata(destination)
-            lastUpdated = Date(); automaticRefreshError = nil
+            if snapshotChanged || metadataChanged || workingFilesChanged || destination == .submodules || destination == .worktrees || destination == .branchesReview {
+                requestDeferredMetadata(destination)
+            }
+            if snapshotChanged || workingFilesChanged || refreshedCurrentChange || automaticRefreshError != nil || lastUpdated == nil {
+                lastUpdated = Date()
+            }
+            automaticRefreshError = nil
         } catch {
             guard token == repositoryToken, epoch == automaticRefreshEpoch else { return }
             automaticRefreshError = error.localizedDescription

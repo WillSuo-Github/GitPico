@@ -12,6 +12,7 @@ import SwiftUI
     private var presentationGeneration = 0
     private var observers: [ObjectIdentifier: NSKeyValueObservation] = [:]
     private var membershipObservers: [ObjectIdentifier: NSKeyValueObservation] = [:]
+    private var occlusionObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
     private var nativeClosing: Set<UUID> = []
     private var closedGroups: [WorkspaceWindowGroup] = []
     private var synchronizing = false
@@ -42,12 +43,17 @@ import SwiftUI
         workspace.windowRouting = nil
         observers.removeAll()
         membershipObservers.removeAll()
+        for observer in occlusionObservers.values { NotificationCenter.default.removeObserver(observer) }
+        occlusionObservers.removeAll()
         configuredToolbars.removeAll()
         let windows = controllers.values.compactMap(\.window)
         controllers.removeAll()
         for window in windows { closeManagedWindow(window) }
     }
     private func detachWindowContent(_ window: NSWindow) {
+        if let observer = occlusionObservers.removeValue(forKey: ObjectIdentifier(window)) {
+            NotificationCenter.default.removeObserver(observer)
+        }
         if let repoWindow = window as? RepositoryNativeWindow {
             clearPendingPresentation(forClosed: repoWindow)
         }
@@ -87,6 +93,17 @@ import SwiftUI
         }
     }
     func window(for id: UUID) -> RepositoryNativeWindow? { controllers[id]?.window as? RepositoryNativeWindow }
+    func isTabVisiblyPresented(_ id: UUID) -> Bool {
+        guard let window = window(for: id),
+              window.contentViewController != nil else { return false }
+        guard permitsPresentation else { return true }
+        return window.isVisible && window.occlusionState.contains(.visible)
+    }
+    private func flushDeferredRefreshIfVisible(for id: UUID) {
+        guard isTabVisiblyPresented(id),
+              let tab = workspace.tabs.first(where: { $0.id == id }) else { return }
+        tab.store.flushDeferredAutomaticRefreshIfNeeded()
+    }
     func prepareNewTab(from id: UUID) {
         if let group = closedGroups.first(where: { $0.tabs.contains(id) }),
            group.tabs.count > 1 || workspace.tabs.first(where: { $0.id == id })?.root != nil {
@@ -134,6 +151,7 @@ import SwiftUI
             mountContentIfNeeded(for: window)
             if window.tabGroup?.selectedWindow !== window { window.tabGroup?.selectedWindow = window }
             if permitsPresentation { window.orderFront(nil) }
+            flushDeferredRefreshIfVisible(for: window.tabID)
         }
         if permitsPresentation {
             for groupID in secondaryGroupIDs {
@@ -174,6 +192,7 @@ import SwiftUI
                     window.orderFront(nil)
                 }
                 self.synchronizing = false
+                self.flushDeferredRefreshIfVisible(for: window.tabID)
                 break
             }
             if !self.pendingPresentationQueue.isEmpty {
@@ -257,6 +276,7 @@ import SwiftUI
             }
             if window.tabGroup?.selectedWindow !== window { selectInGroup(window) }
             if permitsPresentation, !presentationHeld, !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+            if !presentationHeld { flushDeferredRefreshIfVisible(for: window.tabID) }
         }
         observeGroups()
     }
@@ -280,6 +300,17 @@ import SwiftUI
         controller.repositoryWindows = self
         window.delegate = controller
         controllers[tab.id] = controller
+        let windowKey = ObjectIdentifier(window)
+        occlusionObservers[windowKey] = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification,
+            object: window,
+            queue: .main
+        ) { [weak self, weak window] _ in
+            MainActor.assumeIsolated {
+                guard let self, let window, !self.stopping, !self.workspace.isShuttingDown else { return }
+                self.flushDeferredRefreshIfVisible(for: window.tabID)
+            }
+        }
         updateDescriptor(tab.id)
         observeDescriptor(for: window)
         return window
@@ -457,6 +488,7 @@ import SwiftUI
         clearPendingPresentation(for: window)
         mountContentIfNeeded(for: window)
         observeGroups()
+        flushDeferredRefreshIfVisible(for: window.tabID)
         if workspace.selectedID != window.tabID { workspace.select(window.tabID) }
     }
     func cycleNativeTabs(_ offset: Int) -> Bool {

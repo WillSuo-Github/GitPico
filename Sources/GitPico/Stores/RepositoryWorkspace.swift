@@ -11,10 +11,12 @@ import Observation
     func cycleNativeTabs(_ offset: Int) -> Bool
     func sessionWindows() -> [WorkspaceWindowGroup]
     func restoreWindows(_ groups: [WorkspaceWindowGroup])
+    func isTabVisiblyPresented(_ id: UUID) -> Bool
 }
 extension RepositoryWindowRouting {
     func sessionWindows() -> [WorkspaceWindowGroup] { [] }
     func restoreWindows(_ groups: [WorkspaceWindowGroup]) {}
+    func isTabVisiblyPresented(_ id: UUID) -> Bool { true }
 }
 
 @MainActor @Observable final class RepositoryTab: Identifiable {
@@ -141,7 +143,10 @@ extension RepositoryWindowRouting {
         activeStore.searchFocusRequest = nil
         selectedID = id; activeStore.searchFocusRequest = nil
         if recordingVisit { recordRepositoryVisit(activeTab) }
-        if !restoringSession { windowRouting?.workspaceChanged() }
+        if !restoringSession {
+            windowRouting?.workspaceChanged()
+            activeStore.flushDeferredAutomaticRefreshIfNeeded()
+        }
         scheduleSessionSave()
     }
     func cycle(_ offset: Int) {
@@ -359,13 +364,23 @@ extension RepositoryWindowRouting {
         windowRouting?.restoreWindows(saved.windows)
         if !failures.isEmpty { error = String(localized: "Some saved repositories could not be reopened. Their tabs were kept for recovery:\n\(failures.joined(separator: "\n"))") }
     }
+    func shouldDeferAutomaticRefresh(for store: RepositoryStore) -> Bool {
+        guard let windowRouting, let tab = tab(for: store) else { return false }
+        return !windowRouting.isTabVisiblyPresented(tab.id)
+    }
     func startMonitoring() {
         monitoringEnabled = true
         for tab in tabs where tab.root != nil { tab.store.startAutomaticRefresh() }
         startBackgroundFetchScheduler()
     }
     func refreshExternalChanges() {
-        for tab in tabs where tab.root != nil { tab.store.requestAutomaticRefresh() }
+        for tab in tabs where tab.root != nil {
+            if shouldDeferAutomaticRefresh(for: tab.store) {
+                tab.store.deferredAutomaticRefresh = true
+            } else {
+                tab.store.requestAutomaticRefresh()
+            }
+        }
     }
     func prepareForSleep() {
         isSystemAsleep = true
@@ -382,8 +397,11 @@ extension RepositoryWindowRouting {
     func resumeAfterWake() {
         isSystemAsleep = false
         for tab in tabs where tab.root != nil {
-            if monitoringEnabled { tab.store.startAutomaticRefresh() }
-            tab.store.requestAutomaticRefresh()
+            if monitoringEnabled {
+                tab.store.startAutomaticRefresh()
+            } else {
+                tab.store.requestAutomaticRefresh()
+            }
         }
         if monitoringEnabled { startBackgroundFetchScheduler() }
     }

@@ -909,6 +909,8 @@ func nativeHistoryScrollsBehindTheStatusBar(paginated: Bool) async throws {
     let window3 = try #require(windows.window(for: order[3]))
     #expect(window1.contentViewController != nil)
     #expect(window0.contentViewController == nil && window2.contentViewController == nil && window3.contentViewController == nil)
+    #expect(windows.isTabVisiblyPresented(order[1]))
+    #expect(!windows.isTabVisiblyPresented(order[0]) && !windows.isTabVisiblyPresented(order[2]) && !windows.isTabVisiblyPresented(order[3]))
     #expect(window0.tab.title == "Lazy-0")
 
     // Unmounted tabs still track live descriptor updates (spinner + title) without mounting SwiftUI views.

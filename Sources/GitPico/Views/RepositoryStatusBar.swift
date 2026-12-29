@@ -5,6 +5,7 @@ import SwiftUI
 struct RepositoryStatusBar: View {
     static let height: CGFloat = 28
     @Bindable var store: RepositoryStore
+    @Environment(\.controlActiveState) private var controlActiveState
     var showsBackground = true
     var alignsTrailing = false
     var showsConflictDrafts: Bool { store.showsRepositoryStatus && (!store.conflictDrafts.isEmpty || store.conflictDraftSaveError != nil) }
@@ -100,8 +101,14 @@ struct RepositoryStatusBar: View {
             .frame(maxWidth: alignsTrailing && !iconOnly ? 150 : nil)
         separator
         if let updated = store.lastUpdated {
-            TimelineView(.periodic(from: .now, by: 30)) { _ in
-                Text("Updated \(updated.formatted(.relative(presentation: .named)))").foregroundStyle(.tertiary)
+            Group {
+                if controlActiveState == .inactive {
+                    Text("Updated \(updated.formatted(.relative(presentation: .named)))").foregroundStyle(.tertiary)
+                } else {
+                    TimelineView(.periodic(from: .now, by: 30)) { _ in
+                        Text("Updated \(updated.formatted(.relative(presentation: .named)))").foregroundStyle(.tertiary)
+                    }
+                }
             }.fixedSize()
         }
     }
